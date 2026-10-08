@@ -45,6 +45,10 @@ tvae = [
 lint = [
     "pre-commit"
 ]
+plot = [
+    "matplotlib>=3.7",
+    "seaborn>=0.12"
+]
 dev = [
     "tabular-polygraph[test,lint]",
     "build",
