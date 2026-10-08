@@ -213,6 +213,11 @@ def plot_empirical_gap(save_path):
     fig.subplots_adjust(left=0.08, right=0.98, top=0.85, bottom=0.15)
     plt.savefig(save_path, format="pdf", bbox_inches="tight", dpi=300)
     print(f"Saved publication-quality figure to {save_path}")
+    # Springer Nature's Snapp platform accepts PNG/JPEG/SVG/EPS figure uploads
+    # but not PDF; emit a 300-dpi PNG sibling so both stay in sync.
+    png_path = save_path.with_suffix(".png")
+    plt.savefig(png_path, format="png", bbox_inches="tight", dpi=300)
+    print(f"Saved Snapp-upload PNG to {png_path}")
 
 
 if __name__ == "__main__":
@@ -221,7 +226,8 @@ if __name__ == "__main__":
         "--output",
         type=Path,
         default=Path(PROJECT_ROOT) / "outputs" / "dependency_gap.pdf",
-        help="Output PDF path (default: outputs/dependency_gap.pdf)",
+        help="Output figure path (PDF for LaTeX; a 300-dpi PNG sibling is "
+        "also written for Snapp figure upload). Default: outputs/dependency_gap.pdf",
     )
     args = parser.parse_args()
 
