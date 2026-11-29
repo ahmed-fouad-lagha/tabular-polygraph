@@ -72,13 +72,13 @@ def run_config(cfg: dict, gen: str, n_seeds: int) -> list[dict]:
         )
 
         hif = audit_hif(real, syn, seed=seed)
-        retained = hif["row_penalties"] <= 0.5
+        retained = ~np.asarray(hif["row_flags"], dtype=bool)
 
         for attr in cfg["attributes"]:
             if attr not in syn.columns:
                 continue
             groups = sorted(syn[attr].astype(str).unique())
-            flags = hif["row_penalties"] > 0.5
+            flags = np.asarray(hif["row_flags"], dtype=bool)
             share_before = np.array(
                 [(syn[attr].astype(str) == g).mean() for g in groups]
             )

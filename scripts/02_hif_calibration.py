@@ -174,7 +174,7 @@ def main() -> None:
             agg = aggregate_metrics(real, syn)
 
             recall = (
-                float((hif["row_penalties"] > 0.5)[labels].mean())
+                float(np.asarray(hif["row_flags"], dtype=bool)[labels].mean())
                 if labels.sum()
                 else np.nan
             )

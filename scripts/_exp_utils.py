@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
@@ -35,8 +39,37 @@ GENERATORS = {
     "ctgan": CTGANGenerator,
     "tvae": TVAEGenerator,
 }
+NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
+# Generators registered lazily (heavy optional dependencies), e.g. TabDDPM.
+EXTRA_GENERATORS: dict = {}
 
-DEFAULT_GENERATOR_EPOCHS = 50
+# Revision v2: CTGAN/TVAE are trained for 300 epochs (the CTGAN/SDV default);
+# the originally submitted runs used 50.  Loss traces are written next to the
+# cached samples so convergence can be checked.
+DEFAULT_GENERATOR_EPOCHS = 300
+LEGACY_GENERATOR_EPOCHS = 50
+
+# Generated cohorts are cached on disk keyed by (training-data hash,
+# generator, seed, epochs, n) so every experiment reuses the same synthetic
+# data instead of retraining.  Set TP_SYNTH_CACHE=0 to disable.
+SYNTH_CACHE_DIR = Path(
+    os.environ.get(
+        "TP_SYNTH_CACHE_DIR",
+        Path(__file__).resolve().parents[1] / "data" / "synthetic_cache",
+    )
+)
+
+
+def _frame_hash(df: pd.DataFrame) -> str:
+    h = hashlib.sha256()
+    h.update(",".join(map(str, df.columns)).encode())
+    h.update(",".join(map(str, df.dtypes)).encode())
+    h.update(pd.util.hash_pandas_object(df, index=False).to_numpy().tobytes())
+    return h.hexdigest()[:16]
+
+
+def _cache_enabled() -> bool:
+    return os.environ.get("TP_SYNTH_CACHE", "1") != "0"
 
 
 def load_real(dataset_id: str, n: int = 2000, seed: int = 42) -> pd.DataFrame:
@@ -70,18 +103,60 @@ def generate(
     """
     from tabular_polygraph._utils import set_seed
 
-    set_seed(seed)
-    cls = GENERATORS[generator]
+    cls = GENERATORS.get(generator) or EXTRA_GENERATORS[generator]
     effective_epochs = epochs if epochs is not None else DEFAULT_GENERATOR_EPOCHS
+    neural = generator in NEURAL_GENERATORS
+    epoch_tag = effective_epochs if neural else 0
+    cache_path = (
+        SYNTH_CACHE_DIR
+        / f"{_frame_hash(real)}_{cls.__name__}_s{seed}_e{epoch_tag}_n{n}.parquet"
+    )
+    if _cache_enabled() and cache_path.exists():
+        return pd.read_parquet(cache_path)
+
+    set_seed(seed)
     if generator == "ctgan":
         gen = CTGANGenerator(epochs=effective_epochs)
     elif generator == "tvae":
         gen = TVAEGenerator(epochs=effective_epochs)
+    elif generator in EXTRA_GENERATORS:
+        gen = EXTRA_GENERATORS[generator](epochs=effective_epochs)
     else:
         gen = cls()
     gen.fit(real)
     syn = gen.generate(n, seed=seed)
-    return syn.drop(columns=["syn_id"], errors="ignore")
+    syn = syn.drop(columns=["syn_id"], errors="ignore").reset_index(drop=True)
+
+    if _cache_enabled():
+        SYNTH_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = cache_path.with_suffix(".tmp")
+        syn.to_parquet(tmp, index=False)
+        tmp.replace(cache_path)
+        losses = _loss_trace(gen)
+        if losses is not None:
+            losses.to_csv(cache_path.with_suffix(".loss.csv"), index=False)
+    return syn
+
+
+def _loss_trace(gen) -> pd.DataFrame | None:
+    """Best-effort extraction of the per-epoch training loss table."""
+    for obj in (gen, getattr(gen, "_model", None), getattr(gen, "model", None)):
+        if obj is None:
+            continue
+        for attr in ("loss_values", "_loss_values"):
+            val = getattr(obj, attr, None)
+            if isinstance(val, pd.DataFrame) and not val.empty:
+                return val
+        for getter in ("get_loss_values",):
+            fn = getattr(obj, getter, None)
+            if callable(fn):
+                try:
+                    val = fn()
+                except Exception:  # noqa: BLE001
+                    continue
+                if isinstance(val, pd.DataFrame) and not val.empty:
+                    return val
+    return None
 
 
 def audit_hif(

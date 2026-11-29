@@ -148,7 +148,7 @@ def run(
                 train_real, synthetic, test_real, target, seed
             )
             hif = audit_hif(train_real, synthetic, seed=seed)
-            hif_mask = hif["row_penalties"] < 0.5
+            hif_mask = ~np.asarray(hif["row_flags"], dtype=bool)
             label_mask, floor = label_model_mask(train_real, synthetic, target, seed)
             hif_utility = (
                 utility_metrics_on_holdout(

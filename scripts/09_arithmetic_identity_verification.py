@@ -104,7 +104,7 @@ def run_experiment(n_seeds: int, output_dir: Path):
 
                 hif = audit_hif(real, syn, seed=seed)
                 pen = hif["row_penalties"]
-                flagged = pen > 0.5
+                flagged = np.asarray(hif["row_flags"], dtype=bool)
                 err = spec["error"](syn)
                 viol = err > TOLERANCE
 

@@ -135,7 +135,7 @@ def run_experiment(
             raise ValueError(f"Generator output is missing target '{target}'")
 
         hif_result = audit_hif(train_real, synthetic, seed=seed)
-        keep_mask = hif_result["row_penalties"] < 0.5
+        keep_mask = ~np.asarray(hif_result["row_flags"], dtype=bool)
         synthetic_hif = synthetic.loc[keep_mask].reset_index(drop=True)
 
         full = utility_metrics_on_holdout(

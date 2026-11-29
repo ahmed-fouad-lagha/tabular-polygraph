@@ -57,6 +57,7 @@ class _FakeAuditor:
     def score(self, syn):
         return {
             "row_penalties": np.full(len(syn), 0.1),
+            "row_flags": np.zeros(len(syn), dtype=bool),
             "violation_rate": 0.0,
         }
 

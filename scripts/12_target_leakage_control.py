@@ -89,7 +89,7 @@ def audit_arm(
     syn: pd.DataFrame,
     target: str,
 ) -> tuple[np.ndarray, list[str]]:
-    """Return (row_penalties, selected_hubs) for one auditor configuration.
+    """Return (row_flags, selected_hubs) for one auditor configuration.
 
     Uses ``HIFConfig()``'s default ``random_state`` (42) for every arm.  The
     published runs called ``hif_score(..., random_state=seed)``, which silently
@@ -106,7 +106,7 @@ def audit_arm(
         auditor.fit(real, columns=columns)
         result = auditor.score(syn)
         hubs = auditor.oracle.hubs if auditor.oracle is not None else []
-        return np.asarray(result["row_penalties"]), list(hubs)
+        return np.asarray(result["row_flags"], dtype=bool), list(hubs)
 
     if arm == "B_no_hub":
         with target_excluded_from_hubs(target):
@@ -167,8 +167,8 @@ def run(n_seeds: int, output_dir: Path) -> None:
             util_full = utility_metrics(real, syn, target, seed)
 
             for arm in ARMS:
-                penalties, hubs = audit_arm(arm, real, syn, target)
-                mask = penalties < 0.5
+                flags, hubs = audit_arm(arm, real, syn, target)
+                mask = ~flags
                 retention = float(mask.mean() * 100)
                 util = (
                     utility_metrics(real, syn[mask], target, seed)

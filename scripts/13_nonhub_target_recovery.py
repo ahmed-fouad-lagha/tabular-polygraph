@@ -207,7 +207,7 @@ def run(n_seeds: int, output_dir: Path) -> None:
                 auditor.fit(real)
                 result = auditor.score(syn)
                 hubs = list(auditor.oracle.hubs) if auditor.oracle else []
-                mask = np.asarray(result["row_penalties"]) < 0.5
+                mask = ~np.asarray(result["row_flags"], dtype=bool)
                 retention = float(mask.mean() * 100)
 
                 if mask.sum() <= 10:

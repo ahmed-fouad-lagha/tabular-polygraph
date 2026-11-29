@@ -71,7 +71,7 @@ def audit_arm(
         auditor.fit(train_real, columns=columns)
         result = auditor.score(synthetic)
         hubs = auditor.oracle.hubs if auditor.oracle is not None else []
-        return np.asarray(result["row_penalties"]), list(hubs)
+        return np.asarray(result["row_flags"], dtype=bool), list(hubs)
 
     if arm == "B_no_hub":
         with target_excluded_from_hubs(target):
@@ -140,8 +140,8 @@ def run(
                 key = (dataset, generator, seed, arm)
                 if key in completed:
                     continue
-                penalties, hubs = audit_arm(arm, train_real, synthetic, target, seed)
-                keep = penalties < 0.5
+                flags, hubs = audit_arm(arm, train_real, synthetic, target, seed)
+                keep = ~flags
                 filtered = synthetic.loc[keep].reset_index(drop=True)
                 utility = (
                     utility_metrics_on_holdout(
