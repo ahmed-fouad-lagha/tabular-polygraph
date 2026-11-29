@@ -84,7 +84,6 @@ def run_ablation(
                     ablation_mode=config["ablation_mode"],
                     aggregation=config["aggregation"],
                 )
-                penalties = result["row_penalties"]
                 mask = ~np.asarray(result["row_flags"], dtype=bool)
                 syn_filtered = syn[mask]
                 retention = len(syn_filtered) / len(syn) * 100

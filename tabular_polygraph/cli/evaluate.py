@@ -17,6 +17,7 @@ def cmd_evaluate(args):
 
     from .helpers import (
         _apply_eval_drop_cols,
+        _hif_mode_from_args,
         _load_eval_frames,
         _rule_params_from_args,
     )
@@ -39,6 +40,7 @@ def cmd_evaluate(args):
 
     try:
         rule_params = _rule_params_from_args(args)
+        hif_mode = _hif_mode_from_args(args)
     except ValueError as e:
         err(str(e))
         sys.exit(1)
@@ -57,6 +59,7 @@ def cmd_evaluate(args):
         verbose=getattr(args, "verbose", False),
         include_privacy=getattr(args, "privacy", False),
         **rule_params,
+        **hif_mode,
     )
 
     print(format_report(report))

@@ -144,13 +144,13 @@ class LogicalSentinelEnsemble:
             except (ValueError, TypeError):
                 continue
 
-            if getattr(self.config, "hub_ranking", "accuracy") == "gain":
+            if self.config.hub_ranking == "gain":
                 # Normalised gain over always predicting the majority class:
                 # 0 = no better than the majority guess, 1 = perfect.  Raw
                 # accuracy rewards columns dominated by one value.
                 majority = float(y.value_counts(normalize=True).iloc[0])
                 gain = (accuracy - majority) / max(1.0 - majority, 1e-12)
-                if gain < getattr(self.config, "min_hub_gain", 0.0) or gain <= 0.0:
+                if gain <= 0.0 or gain < self.config.min_hub_gain:
                     continue
                 scores[hub_col] = gain
             else:

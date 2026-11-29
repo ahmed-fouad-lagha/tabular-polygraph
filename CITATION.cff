@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata below."
+title: "Tabular Polygraph: row-level integrity auditing for synthetic tabular data"
+type: software
+license: MIT
+repository-code: "https://github.com/ahmed-fouad-lagha/tabular-polygraph"
+doi: 10.5281/zenodo.24664526
+authors:
+  - family-names: Lagha
+    given-names: Ahmed Fouad
+    orcid: "https://orcid.org/0009-0005-8255-9434"
+    affiliation: "Eötvös Loránd University, Department of Data Science and Engineering"
+  - family-names: Farou
+    given-names: Zakarya
+    orcid: "https://orcid.org/0000-0003-3996-2656"
+    affiliation: "Eötvös Loránd University, Department of Data Science and Engineering"
+  - family-names: Lendák
+    given-names: Imre
+    orcid: "https://orcid.org/0000-0001-6188-4936"
+    affiliation: "Eötvös Loránd University, Department of Data Science and Engineering"

@@ -6,6 +6,7 @@
 [![Python](https://img.shields.io/badge/Python-3.12-blue)](requirements.lock)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-ee4c2c)](https://pytorch.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24664526.svg)](https://doi.org/10.5281/zenodo.24664526)
 
 **A Hybrid Integrity Framework (HIF) for row-level auditing of synthetic tabular data.**
 
@@ -23,15 +24,25 @@ The Hybrid Integrity Framework (HIF) is a row-level diagnostic for synthetic tab
 
 HIF provides:
 
-- **Logical Sentinel Ensemble (LSE):** conditional classifiers over binned feature values, including quantized numeric hubs.
-- **Neighbor-Invariant Continuity (NIC):** residual checks for numeric non-hub features conditioned on non-numeric context.
-- **Implication-rule checks:** automatically mined, high-confidence rules used as a hard component when present.
-- **Multiplicative aggregation:** combines active component validities while limiting compensation between them.
+- **Logical Sentinel Ensemble (LSE):** conditional classifiers over binned feature values, including quantized numeric hubs. Hubs are the columns the rest of the row predicts best, ranked by gain over always guessing the majority value.
+- **Neighbor-Invariant Continuity (NIC):** residual checks that predict each numeric column from all other columns (categorical context and the other numeric columns).
+- **Implication-rule checks:** automatically mined, high-confidence rules; a violation costs `-log(1 - c)` where `c` is the rule's confidence on held-out real rows.
+- **Calibrated aggregation:** each layer's score is turned into a conformal p-value against held-out real rows, the layers are combined (geometric mean by default; arithmetic, harmonic, product, min and majority vote are available), and the flag threshold is set so that a target fraction of genuine rows (`target_frr`, default 5%) is rejected.
+- **Attribution:** every flagged row names the layer and column responsible.
 
 #### Core workflow
-1. Fit binnings, sentinels, NIC regressors, and implication rules on real reference data.
-2. Score each synthetic row for conditional inconsistency.
-3. Aggregate row scores into a cohort-level diagnostic and inspect row-level traces.
+1. Hold out part of the real reference data for calibration.
+2. Fit binnings, sentinels, NIC regressors, and implication rules on the rest.
+3. Calibrate each layer and the flag threshold on the held-out real rows.
+4. Score each synthetic row, flag it, and attribute the flag to a layer and column.
+
+#### Versions
+
+`v2` (this branch, the journal revision) is the default. The originally submitted
+configuration (raw-accuracy hub ranking, categorical-only NIC context, hard rule
+vetoes, fixed 0.5 penalty threshold) is kept for comparison as `HIFConfig.legacy()`,
+`hif_score(..., legacy=True)` or `--hif-legacy` on the CLI. The v1 code is archived as
+release [v1.0.0](https://doi.org/10.5281/zenodo.24664527).
 
 #### Validation and scope
 
@@ -47,6 +58,22 @@ pip install -e .
 # Verify environment
 tabular-polygraph list
 ```
+
+To reproduce the experiments exactly, use the locked environment (`uv sync`, see
+`uv.lock`). The experiment scripts live in `scripts/`; generated cohorts are cached
+in `data/synthetic_cache/` so each generator is trained once per dataset and seed.
+
+### Optional: TabDDPM
+
+TabDDPM is provided through [synthcity](https://github.com/vanderschaarlab/synthcity),
+which pins torch 2.2 and therefore runs in a separate environment:
+
+```bash
+scripts/setup_tabddpm_env.sh            # creates .venv-tabddpm/ from requirements-tabddpm.lock
+export TP_TABDDPM_PYTHON=$PWD/.venv-tabddpm/bin/python
+```
+
+The experiment scripts pick up `.venv-tabddpm/` automatically.
 
 ## Quick Start
 
@@ -83,10 +110,14 @@ tabular-polygraph generate <dataset_id_or_path> \
 tabular-polygraph evaluate <real_data_path> <synthetic_data_path> \
   --type <cross_sectional|time_series|panel> \
   --hif-epochs <integer> \
+  --hif-target-frr <rate> \
   --seed <integer> \
   --target <target_column_for_utility> \
   --output <report.json>
 ```
+
+`--hif-target-frr` sets the fraction of held-out real rows HIF may reject (default
+0.05); `--hif-legacy` runs the originally submitted v1 configuration.
 
 ## Python API
 
@@ -104,16 +135,23 @@ syn = pd.read_csv("synthetic.csv")
 report = fidelity_report(real, syn, dataset_type="cross_sectional")
 print(f"Hybrid Integrity Score: {report['summary']['logic_score']}%")
 
-# 3. Inspect row-level conditional-inconsistency penalties
-# hif_score returns penalties in [0, 1]; higher values indicate greater
-# inconsistency with the learned reference conditionals.
-hif_results = hif_score(real, syn)
+# 3. Row-level audit: flags, penalties and attribution
+# Penalties lie in [0, 1]; higher values mean less consistent with the reference
+# data. Rows are flagged at a threshold calibrated so that about 5% of held-out
+# real rows would be flagged (target_frr).
+hif_results = hif_score(real, syn, target_frr=0.05)
 syn["hif_penalty"] = hif_results["row_penalties"]
+syn["hif_flag"] = hif_results["row_flags"]
+syn["hif_layer"] = hif_results["row_attribution_layer"]  # lse / nic / rules
+syn["hif_column"] = hif_results["row_attribution"]  # column blamed for the flag
 
-# Inspect the five rows with the highest penalties
-flagged_rows = syn.sort_values("hif_penalty", ascending=False).head(5)
-print(flagged_rows)
+print(syn[syn["hif_flag"]].sort_values("hif_penalty", ascending=False).head(5))
 ```
+
+## Citation
+
+Please cite the software via [CITATION.cff](CITATION.cff)
+(DOI [10.5281/zenodo.24664526](https://doi.org/10.5281/zenodo.24664526)).
 
 ## License
 

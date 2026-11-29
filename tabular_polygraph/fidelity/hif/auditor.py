@@ -28,6 +28,7 @@ from tabular_polygraph._config import HIFConfig
 from .binning import apply_binning as _apply_binning
 from .binning import canonicalize_code_columns as _canonicalize_code_columns
 from .binning import fit_binning as _fit_binning
+from .calibration import aggregate_validities, conformal_pvalues, frr_threshold
 from .nic import NeighborInvariantContinuity
 from .rules import (
     attach_holdout_confidence,
@@ -40,6 +41,7 @@ from .sentinel import LogicalSentinelEnsemble, ManifoldEncoder
 logger = logging.getLogger(__name__)
 
 LAYERS: tuple[str, ...] = ("lse", "nic", "rules")
+# Layers used by each ablation mode (see ``HIFConfig.ablation_mode``).
 _ABLATION_LAYERS: dict[str, tuple[str, ...]] = {
     "full": LAYERS,
     "lse_only": ("lse",),
@@ -50,39 +52,6 @@ _ABLATION_LAYERS: dict[str, tuple[str, ...]] = {
     "nic_rules": ("nic", "rules"),
 }
 MIN_ROWS_FOR_HOLDOUT = 50
-
-
-def aggregate_validities(
-    validities: list[np.ndarray], method: str, vote_alpha: float = 0.05
-) -> np.ndarray:
-    """Combine per-layer validities (higher = more consistent) into one score."""
-    if not validities:
-        raise ValueError("aggregate_validities needs at least one layer")
-    v = np.vstack(validities)
-    if method == "geometric":
-        return np.exp(np.log(v).mean(axis=0))
-    if method == "arithmetic":
-        return v.mean(axis=0)
-    if method == "harmonic":
-        return v.shape[0] / (1.0 / v).sum(axis=0)
-    if method == "product":
-        return np.exp(np.log(v).sum(axis=0))
-    if method == "min":
-        return v.min(axis=0)
-    if method == "vote":
-        # Fraction of layers that pass; flagged when a majority fails.
-        return (v >= vote_alpha).mean(axis=0)
-    raise ValueError(f"Unknown aggregation '{method}'")
-
-
-def conformal_pvalues(calibration_scores: np.ndarray, scores: np.ndarray) -> np.ndarray:
-    """p = (1 + #{cal >= s}) / (n_cal + 1); higher raw score = more anomalous."""
-    cal = np.sort(np.asarray(calibration_scores, dtype=float))
-    n = len(cal)
-    if n == 0:
-        return np.ones(len(scores))
-    n_ge = n - np.searchsorted(cal, np.asarray(scores, dtype=float), side="left")
-    return (1.0 + n_ge) / (n + 1.0)
 
 
 class HIFAuditor:
@@ -247,12 +216,7 @@ class HIFAuditor:
         layers = self._active_layers(raw)
         validity = self._validity(raw, layers, len(cal))
         self._cal_validity = validity
-        if cfg.aggregation == "vote":
-            self.threshold = 0.5
-        elif len(validity) == 0:
-            self.threshold = 0.0
-        else:
-            self.threshold = float(np.quantile(validity, cfg.target_frr))
+        self.threshold = frr_threshold(validity, cfg.aggregation, cfg.target_frr)
 
     # ── scoring ────────────────────────────────────────────────────────────
 
@@ -314,9 +278,7 @@ class HIFAuditor:
         return out
 
     def _active_layers(self, raw: dict[str, dict[str, Any]]) -> list[str]:
-        wanted = _ABLATION_LAYERS.get(self.config.ablation_mode)
-        if wanted is None:
-            raise ValueError(f"Unknown ablation_mode '{self.config.ablation_mode}'")
+        wanted = _ABLATION_LAYERS[self.config.ablation_mode]
         return [k for k in wanted if k in raw]
 
     def _pvalues(self, raw: dict[str, dict[str, Any]], layers: list[str]):
@@ -389,9 +351,13 @@ class HIFAuditor:
             {k: v for k, v in r.items() if k != "antecedents"} for r in self.rules
         ]
         rule_raw = raw.get("rules")
-        num_rule_rows = (
-            int(rule_raw["violated"].any(axis=1).sum()) if rule_raw is not None else 0
+        violated = (
+            rule_raw["violated"]
+            if rule_raw is not None
+            else np.zeros((n, 0), dtype=bool)
         )
+        num_rule_rows = int(violated.any(axis=1).sum())
+        top_rules, examples = self._rule_diagnostics(synthetic, violated)
         return {
             # v2: fraction of rows passing the calibrated audit (~1 - target_frr
             # on genuine data); mean_validity keeps the continuous summary.
@@ -416,6 +382,9 @@ class HIFAuditor:
             "active_layers": layers,
             "num_rule_violations": num_rule_rows,
             "num_rules_mined": len(self.rules),
+            "total_rule_hits": int(violated.sum()),
+            "top_violated_rules": top_rules,
+            "violation_examples": examples,
             "rules": rules_out,
             "hubs": list(self.oracle.hubs) if self.oracle else [],
             "hub_scores": dict(self.oracle.hub_scores) if self.oracle else {},
@@ -424,6 +393,32 @@ class HIFAuditor:
             "ablation_mode": cfg.ablation_mode,
             "aggregation": cfg.aggregation,
         }
+
+    def _rule_diagnostics(
+        self, df: pd.DataFrame, violated: np.ndarray
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Most-violated rules and example rows, matching the v1 output."""
+        cfg = self.config
+        counts = violated.sum(axis=0)
+        order = [j for j in np.argsort(-counts, kind="stable") if counts[j] > 0]
+        top = [{**self.rules[j], "violation_count": int(counts[j])} for j in order]
+        examples: list[dict[str, Any]] = []
+        for j in order:
+            rule = self.rules[j]
+            for i in np.flatnonzero(violated[:, j])[:3]:
+                if len(examples) >= cfg.rules.max_examples:
+                    break
+                examples.append(
+                    {
+                        "row_index": str(df.index[i]),
+                        "antecedent": rule["antecedent_repr"],
+                        "expected": f"{rule['consequent_feature']}="
+                        f"{rule['consequent_value']}",
+                        "actual": f"{rule['consequent_feature']}="
+                        f"{df.iloc[i][rule['consequent_feature']]}",
+                    }
+                )
+        return top[:10], examples
 
     def _score_legacy(
         self,

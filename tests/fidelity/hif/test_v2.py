@@ -6,7 +6,7 @@ import pytest
 
 from tabular_polygraph._config import HIFConfig
 from tabular_polygraph.fidelity.hif import HIFAuditor, hif_score
-from tabular_polygraph.fidelity.hif.auditor import (
+from tabular_polygraph.fidelity.hif.calibration import (
     aggregate_validities,
     conformal_pvalues,
 )
