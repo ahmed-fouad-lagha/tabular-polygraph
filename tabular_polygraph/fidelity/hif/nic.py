@@ -48,6 +48,34 @@ class NeighborInvariantContinuity:
         self.encoder = ManifoldEncoder()
         self.random_state = random_state
         self._collapsed: dict[str, bool] = {}
+        # v2: other numeric columns used as extra predictors (leave-one-out).
+        self.numeric_context_cols: list[str] = []
+        self.numeric_context_scaler: StandardScaler | None = None
+        self.column_penalties: dict[str, np.ndarray] = {}
+        self.column_raw: dict[str, np.ndarray] = {}
+
+    def _features(
+        self, latent: np.ndarray, numeric_ctx: np.ndarray | None, target: str
+    ) -> np.ndarray:
+        """Latent categorical embedding plus every *other* numeric column."""
+        if numeric_ctx is None or not self.numeric_context_cols:
+            return latent
+        keep = [i for i, c in enumerate(self.numeric_context_cols) if c != target]
+        if not keep:
+            return latent
+        return np.hstack([latent, numeric_ctx[:, keep]])
+
+    def _scale_numeric_context(
+        self, numeric_df: pd.DataFrame | None, fit: bool
+    ) -> np.ndarray | None:
+        if numeric_df is None or not self.numeric_context_cols:
+            return None
+        values = numeric_df[self.numeric_context_cols].to_numpy(dtype=float)
+        if fit:
+            self.numeric_context_scaler = StandardScaler()
+            return self.numeric_context_scaler.fit_transform(values)
+        assert self.numeric_context_scaler is not None
+        return self.numeric_context_scaler.transform(values)
 
     def _continuous_columns(self, continuous_df: pd.DataFrame) -> list[str]:
         return [c for c in continuous_df.columns if continuous_df[c].nunique() > 1]
@@ -93,6 +121,7 @@ class NeighborInvariantContinuity:
         column_values: pd.Series,
         latent: np.ndarray,
         verbose: bool,
+        numeric_ctx: np.ndarray | None = None,
     ) -> None:
         if verbose:
             logger.debug(f"Regressing variable '{column_name}'...")
@@ -106,7 +135,7 @@ class NeighborInvariantContinuity:
 
         y_valid = y_raw[valid_mask]
         self.marginal_references[column_name] = np.sort(y_valid)
-        latent_valid = latent[valid_mask]
+        latent_valid = self._features(latent, numeric_ctx, column_name)[valid_mask]
 
         scaler = StandardScaler()
         y_scaled = scaler.fit_transform(y_valid.reshape(-1, 1)).ravel()
@@ -162,11 +191,19 @@ class NeighborInvariantContinuity:
         continuous_df: pd.DataFrame,
         x_precomputed: pd.DataFrame | None = None,
         verbose: bool = True,
+        numeric_context: pd.DataFrame | None = None,
     ) -> None:
-        """Fit non-linear regressors on the training manifold."""
+        """Fit non-linear regressors on the training manifold.
+
+        ``numeric_context`` (v2) supplies numeric columns used as additional
+        predictors; each target is predicted from all *other* columns.
+        """
         valid_cols = self._continuous_columns(continuous_df)
         if not valid_cols:
             return
+        if numeric_context is not None:
+            self.numeric_context_cols = self._continuous_columns(numeric_context)
+        numeric_ctx = self._scale_numeric_context(numeric_context, fit=True)
 
         active_df = continuous_df[valid_cols]
         x_encoded = self._encoded_categorical(categorical_df, x_precomputed)
@@ -176,13 +213,16 @@ class NeighborInvariantContinuity:
 
         self.regressors = {}
         for col in active_df.columns:
-            self._fit_continuous_column(col, active_df[col], latent, verbose)
+            self._fit_continuous_column(
+                col, active_df[col], latent, verbose, numeric_ctx=numeric_ctx
+            )
 
     def score(
         self,
         categorical_df: pd.DataFrame,
         continuous_df: pd.DataFrame,
         x_precomputed: pd.DataFrame | None = None,
+        numeric_context: pd.DataFrame | None = None,
     ) -> tuple[float, np.ndarray]:
         """Score continuous features for manifold continuity violations."""
         if self.pca is None or not self.regressors:
@@ -197,7 +237,10 @@ class NeighborInvariantContinuity:
 
         x_scaled = self.latent_scaler.transform(x_aligned)
         latent = self.pca.transform(x_scaled)
+        numeric_ctx = self._scale_numeric_context(numeric_context, fit=False)
         row_penalties = np.zeros(len(continuous_df))
+        self.column_penalties = {}
+        self.column_raw = {}
 
         collapse_penalty = self.config.collapse_penalty if self.config else 0.6
 
@@ -211,13 +254,14 @@ class NeighborInvariantContinuity:
                 continue
 
             y_valid = y[valid_mask]
-            latent_valid = latent[valid_mask]
+            latent_valid = self._features(latent, numeric_ctx, col)[valid_mask]
 
             y_scaled = self.scalers[col].transform(y_valid.reshape(-1, 1)).flatten()
             y_pred = self.regressors[col].predict(latent_valid)
             residuals = np.abs(y_scaled - y_pred)
 
             col_penalty = np.zeros(len(y))
+            col_raw = np.zeros(len(y))
 
             if self._collapsed.get(col, False):
                 col_penalty[valid_mask] = collapse_penalty
@@ -225,10 +269,11 @@ class NeighborInvariantContinuity:
                 threshold = self.z_thresholds[col]
                 gamma = self.gamma_scalings[col]
                 if threshold > 0:
-                    col_penalty[valid_mask] = np.clip(
-                        (residuals - threshold) / gamma, 0, 1
-                    )
+                    col_raw[valid_mask] = (residuals - threshold) / gamma
+                    col_penalty[valid_mask] = np.clip(col_raw[valid_mask], 0, 1)
+            self.column_raw[col] = col_raw
 
+            self.column_penalties[col] = col_penalty
             row_penalties = np.maximum(row_penalties, col_penalty)
 
         return float(1.0 - row_penalties.mean()), row_penalties

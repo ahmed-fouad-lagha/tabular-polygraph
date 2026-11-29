@@ -34,7 +34,23 @@ def hif_score(
     aggregation: str = "geometric",
     component_floor: float = 1e-4,
     progress_callback: Any | None = None,
+    calibration: str | None = None,
+    target_frr: float | None = None,
+    legacy: bool = False,
+    config: HIFConfig | None = None,
+    calibration_data: pd.DataFrame | None = None,
 ) -> dict:
+    """Fit HIF on ``real`` and score ``synthetic``.
+
+    ``legacy=True`` reproduces the originally submitted (v1) configuration.
+    A full ``config`` overrides every other keyword argument.
+    """
+    if config is not None:
+        auditor = HIFAuditor(config)
+        auditor.fit(real, columns=columns, calibration_data=calibration_data)
+        return auditor.score(synthetic, progress_callback=progress_callback)
+
+    base = HIFConfig.legacy() if legacy else HIFConfig()
     config = HIFConfig(
         epochs=hif_epochs,
         hubs=hif_hubs,
@@ -53,8 +69,13 @@ def hif_score(
             max_antecedents=rule_max_antecedents,
         ),
         verbose=verbose,
+        calibration=calibration or base.calibration,
+        target_frr=target_frr if target_frr is not None else base.target_frr,
+        nic=base.nic,
+        lse=base.lse,
     )
+    config.rules.penalty = base.rules.penalty
 
     auditor = HIFAuditor(config)
-    auditor.fit(real, columns=columns)
+    auditor.fit(real, columns=columns, calibration_data=calibration_data)
     return auditor.score(synthetic, progress_callback=progress_callback)

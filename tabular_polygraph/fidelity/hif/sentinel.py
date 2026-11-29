@@ -89,6 +89,7 @@ class LogicalSentinelEnsemble:
         self.sentinels: dict[str, RandomForestClassifier] = {}
         self.hubs: list[str] = []
         self.confidence_floors: dict[str, float] = {}
+        self.hub_scores: dict[str, float] = {}
         self.encoder = ManifoldEncoder()
         self.is_trained: bool = False
 
@@ -139,10 +140,23 @@ class LogicalSentinelEnsemble:
                     cv_scores = cross_val_score(
                         clf, X, y, cv=n_splits, scoring="accuracy"
                     )
-                scores[hub_col] = float(cv_scores.mean())
+                accuracy = float(cv_scores.mean())
             except (ValueError, TypeError):
                 continue
 
+            if getattr(self.config, "hub_ranking", "accuracy") == "gain":
+                # Normalised gain over always predicting the majority class:
+                # 0 = no better than the majority guess, 1 = perfect.  Raw
+                # accuracy rewards columns dominated by one value.
+                majority = float(y.value_counts(normalize=True).iloc[0])
+                gain = (accuracy - majority) / max(1.0 - majority, 1e-12)
+                if gain < getattr(self.config, "min_hub_gain", 0.0) or gain <= 0.0:
+                    continue
+                scores[hub_col] = gain
+            else:
+                scores[hub_col] = accuracy
+
+        self.hub_scores = dict(scores)
         sorted_hubs = sorted(scores.items(), key=lambda x: x[1], reverse=True)
         return [h[0] for h in sorted_hubs[: self.top_n_hubs]]
 
@@ -236,6 +250,8 @@ class LogicalSentinelEnsemble:
             raise ValueError("LogicalSentinelEnsemble must be fitted before audit().")
 
         row_penalties = np.zeros(len(df))
+        hub_penalties: dict[str, np.ndarray] = {}
+        hub_raw: dict[str, np.ndarray] = {}
         traces = []
 
         if x_precomputed is not None:
@@ -264,6 +280,11 @@ class LogicalSentinelEnsemble:
             else:
                 penalty = np.zeros(len(df))
 
+            hub_penalties[hub_col] = penalty
+            # Continuous score: log(floor / p_observed) (> 0 below the floor).
+            hub_raw[hub_col] = np.log(max(floor, 1e-6)) - np.log(
+                np.maximum(probs_observed, 1e-6)
+            )
             row_penalties = 1.0 - (1.0 - row_penalties) * (1.0 - penalty)
 
             ruptures = penalty > 0.5
@@ -289,5 +310,7 @@ class LogicalSentinelEnsemble:
                 "traces": traces,
                 "confidence_floors": self.confidence_floors,
                 "avg_floor": avg_floor,
+                "hub_penalties": hub_penalties,
+                "hub_raw": hub_raw,
             },
         )
