@@ -116,6 +116,7 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(tmp_path) -> None
         assert set(train["row_id"]) == calls["generator_rows"]
         return {
             "row_penalties": np.zeros(len(synthetic)),
+            "row_flags": np.zeros(len(synthetic), dtype=bool),
             "hif_score": 1.0,
             "violation_rate": 0.0,
         }

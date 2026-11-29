@@ -72,7 +72,7 @@ def _run_cell(
     hif_res = audit_hif(real, syn, seed=seed)
 
     util_full = utility_metrics(real, syn, target, seed)
-    syn_filtered = syn[hif_res["row_penalties"] < 0.5]
+    syn_filtered = syn[~np.asarray(hif_res["row_flags"], dtype=bool)]
     util_hif = (
         utility_metrics(real, syn_filtered, target, seed)
         if len(syn_filtered) > 10

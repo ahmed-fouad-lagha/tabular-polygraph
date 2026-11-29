@@ -98,7 +98,7 @@ def run_experiment(n_seeds: int, output_dir: Path):
             syn_proj = syn_full[cols].reset_index(drop=True)
             hif_proj = audit_hif(real, syn_proj, seed=seed)
             pen_proj = hif_proj["row_penalties"]
-            flagged = pen_proj > 0.5
+            flagged = np.asarray(hif_proj["row_flags"], dtype=bool)
             err = spec["error"](syn_proj)
             viol = err > TOLERANCE
             n_flagged = int(flagged.sum())

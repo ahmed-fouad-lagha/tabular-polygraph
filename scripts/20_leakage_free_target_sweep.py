@@ -92,7 +92,7 @@ def run(n_seeds: int, output_dir: Path) -> tuple[Path, Path]:
             auditor = HIFAuditor(HIFConfig(random_state=seed))
             auditor.fit(train)
             hif = auditor.score(synthetic)
-            keep = hif["row_penalties"] < 0.5
+            keep = ~np.asarray(hif["row_flags"], dtype=bool)
             retained = synthetic.loc[keep].reset_index(drop=True)
             hubs = set(auditor.oracle.hubs if auditor.oracle else [])
 

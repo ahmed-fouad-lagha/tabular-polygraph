@@ -75,7 +75,7 @@ def run_significance_test(
 
         hif_result = audit_hif(real, syn, seed=seed)
         hif_scores_list.append(hif_result["hif_score"])
-        syn_hif = syn[hif_result["row_penalties"] < 0.5]
+        syn_hif = syn[~np.asarray(hif_result["row_flags"], dtype=bool)]
         retentions_hif.append(len(syn_hif) / len(syn) * 100)
         util_hif = (
             utility_metrics(real, syn_hif, target, seed)

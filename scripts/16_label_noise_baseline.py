@@ -152,7 +152,7 @@ def run_config(cfg: dict, n_seeds: int) -> list[dict]:
         util_full = utility_metrics(real, syn, cfg["target"], seed)
 
         hif = audit_hif(real, syn, seed=seed)
-        hif_mask = hif["row_penalties"] < 0.5
+        hif_mask = ~np.asarray(hif["row_flags"], dtype=bool)
         syn_hif = syn[hif_mask]
         util_hif = (
             utility_metrics(real, syn_hif, cfg["target"], seed)
