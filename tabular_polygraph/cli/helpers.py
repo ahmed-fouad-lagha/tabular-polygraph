@@ -82,6 +82,10 @@ def _create_generator_instance(generator_type: str, **kwargs) -> BaseGenerator:
         from tabular_polygraph.generators import VineCopulaGenerator
 
         return VineCopulaGenerator(**kwargs)
+    elif generator_type == "tabddpm":
+        from tabular_polygraph.generators import TabDDPMGenerator
+
+        return TabDDPMGenerator(**kwargs)
     else:
         from tabular_polygraph.generators import GaussianCopulaGenerator
 
@@ -190,6 +194,19 @@ def _rule_params_from_args(args) -> dict:
     return params
 
 
+def _hif_mode_from_args(args) -> dict:
+    """HIF mode options: v1 legacy switch and v2 target false-rejection rate."""
+    legacy = bool(getattr(args, "hif_legacy", False))
+    target_frr = getattr(args, "hif_target_frr", None)
+    if target_frr is not None:
+        target_frr = float(target_frr)
+        if not 0.0 < target_frr < 1.0:
+            raise ValueError("--hif-target-frr must be between 0 and 1 (exclusive)")
+        if legacy:
+            raise ValueError("--hif-target-frr has no effect with --hif-legacy")
+    return {"hif_legacy": legacy, "hif_target_frr": target_frr}
+
+
 __all__ = [
     "_parse_filters",
     "_parse_drop_cols",
@@ -201,4 +218,5 @@ __all__ = [
     "_load_eval_frames",
     "_apply_eval_drop_cols",
     "_rule_params_from_args",
+    "_hif_mode_from_args",
 ]

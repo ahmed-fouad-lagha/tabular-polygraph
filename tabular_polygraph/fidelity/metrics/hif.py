@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pandas as pd
 
 from tabular_polygraph._config import HIFConfig
@@ -26,26 +28,11 @@ class HIFMetric(Metric):
     ) -> dict:
         from tabular_polygraph.fidelity.hif import hif_score as _hif_score
 
-        rules = self._config.rules
         result = _hif_score(
             real,
             synthetic,
             columns=columns,
-            hif_epochs=self._config.epochs,
-            hif_hubs=self._config.hubs,
-            hif_depth=self._config.depth,
-            confidence_percentile=self._config.confidence_percentile,
-            violation_threshold=self._config.violation_threshold,
-            component_floor=self._config.component_floor,
-            ablation_mode=self._config.ablation_mode,
-            aggregation=self._config.aggregation,
-            rule_min_confidence=rules.min_confidence,
-            rule_min_support=rules.min_support,
-            rule_max_rules=rules.max_rules,
-            rule_min_lift=rules.min_lift,
-            rule_max_antecedents=rules.max_antecedents,
-            random_state=self._config.random_state,
-            verbose=False,
+            config=replace(self._config, verbose=False),
             progress_callback=self._config.progress_callback,
         )
 
@@ -57,6 +44,8 @@ class HIFMetric(Metric):
             "mean_penalty_pct": round(float(result["mean_penalty"] * 100.0), 2),
             "num_hif_violations": int(result["num_violations"]),
             "violation_threshold": result.get("violation_threshold"),
+            "calibration": result.get("calibration"),
+            "target_frr": result.get("target_frr"),
             "nic_violation_rate_pct": round(
                 float(result.get("nic_violation_rate", 0) * 100.0), 2
             ),

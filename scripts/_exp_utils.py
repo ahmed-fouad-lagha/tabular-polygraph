@@ -27,9 +27,11 @@ from tabular_polygraph.fidelity.metrics.tvd import TVD
 from tabular_polygraph.generators import (
     CTGANGenerator,
     GaussianCopulaGenerator,
+    TabDDPMGenerator,
     TVAEGenerator,
     VineCopulaGenerator,
 )
+from tabular_polygraph.generators.tabddpm import TABDDPM_PYTHON_ENV
 
 GENERATORS = {
     "gaussian": GaussianCopulaGenerator,
@@ -38,10 +40,22 @@ GENERATORS = {
     "vine": VineCopulaGenerator,
     "ctgan": CTGANGenerator,
     "tvae": TVAEGenerator,
+    "tabddpm": TabDDPMGenerator,
 }
+# Neural generators take an ``epochs`` budget (for TabDDPM: synthcity n_iter).
 NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
-# Generators registered lazily (heavy optional dependencies), e.g. TabDDPM.
-EXTRA_GENERATORS: dict = {}
+TABDDPM_DEFAULT_ITERS = 1000  # synthcity TabDDPM default n_iter
+# Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.
+GENERATOR_SETTINGS: dict[str, dict] = {
+    "tabddpm": {"batch_size": 1024, "encoder": "quantile"},
+}
+
+# The experiments use the repository-local TabDDPM environment unless the
+# caller points TP_TABDDPM_PYTHON elsewhere (see scripts/setup_tabddpm_env.sh).
+os.environ.setdefault(
+    TABDDPM_PYTHON_ENV,
+    str(Path(__file__).resolve().parents[1] / ".venv-tabddpm" / "bin" / "python"),
+)
 
 # Revision v2: CTGAN/TVAE are trained for 300 epochs (the CTGAN/SDV default);
 # the originally submitted runs used 50.  Loss traces are written next to the
@@ -87,6 +101,26 @@ def load_real(dataset_id: str, n: int = 2000, seed: int = 42) -> pd.DataFrame:
     return real.reset_index(drop=True)
 
 
+def generator_epochs(generator: str, epochs: int | None = None) -> int | None:
+    """Training budget used for ``generator`` (None for non-neural ones)."""
+    if generator not in NEURAL_GENERATORS:
+        return None
+    if epochs is not None:
+        return epochs
+    return TABDDPM_DEFAULT_ITERS if generator == "tabddpm" else DEFAULT_GENERATOR_EPOCHS
+
+
+def _cache_path(real: pd.DataFrame, n: int, seed: int, generator: str, epochs):
+    cls = GENERATORS[generator]
+    settings = GENERATOR_SETTINGS.get(generator, {})
+    tag = hashlib.sha256(
+        repr((cls.__name__, epochs, sorted(settings.items()))).encode()
+    ).hexdigest()[:8]
+    return SYNTH_CACHE_DIR / (
+        f"{_frame_hash(real)}_{cls.__name__}_s{seed}_e{epochs or 0}_n{n}_{tag}.parquet"
+    )
+
+
 def generate(
     real: pd.DataFrame,
     n: int,
@@ -96,33 +130,27 @@ def generate(
 ) -> pd.DataFrame:
     """Fit a generator on ``real`` and draw ``n`` synthetic rows (no syn_id).
 
-    Seeds the global RNG *before fitting* so stochastic generators (CTGAN,
-    TVAE) train deterministically for a given ``seed``. CTGAN/TVAE train for
-    ``DEFAULT_GENERATOR_EPOCHS`` (50) epochs unless overridden, matching the
-    default reproducible experiment configuration.
+    Seeds the global RNG *before fitting* so stochastic generators train
+    deterministically for a given ``seed``.  Neural generators use
+    ``generator_epochs`` (CTGAN/TVAE: ``DEFAULT_GENERATOR_EPOCHS``; TabDDPM:
+    ``TABDDPM_DEFAULT_ITERS``) unless ``epochs`` is given.  Results are cached
+    on disk (see ``SYNTH_CACHE_DIR``) together with the training-loss trace.
     """
     from tabular_polygraph._utils import set_seed
 
-    cls = GENERATORS.get(generator) or EXTRA_GENERATORS[generator]
-    effective_epochs = epochs if epochs is not None else DEFAULT_GENERATOR_EPOCHS
-    neural = generator in NEURAL_GENERATORS
-    epoch_tag = effective_epochs if neural else 0
-    cache_path = (
-        SYNTH_CACHE_DIR
-        / f"{_frame_hash(real)}_{cls.__name__}_s{seed}_e{epoch_tag}_n{n}.parquet"
-    )
+    cls = GENERATORS[generator]
+    effective_epochs = generator_epochs(generator, epochs)
+    cache_path = _cache_path(real, n, seed, generator, effective_epochs)
     if _cache_enabled() and cache_path.exists():
         return pd.read_parquet(cache_path)
 
     set_seed(seed)
-    if generator == "ctgan":
-        gen = CTGANGenerator(epochs=effective_epochs)
-    elif generator == "tvae":
-        gen = TVAEGenerator(epochs=effective_epochs)
-    elif generator in EXTRA_GENERATORS:
-        gen = EXTRA_GENERATORS[generator](epochs=effective_epochs)
-    else:
-        gen = cls()
+    kwargs = dict(GENERATOR_SETTINGS.get(generator, {}))
+    if effective_epochs is not None:
+        kwargs["epochs"] = effective_epochs
+    if generator == "tabddpm":
+        kwargs["seed"] = seed
+    gen = cls(**kwargs)
     gen.fit(real)
     syn = gen.generate(n, seed=seed)
     syn = syn.drop(columns=["syn_id"], errors="ignore").reset_index(drop=True)

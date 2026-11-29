@@ -140,6 +140,7 @@ def _compute_generate_report(
     hif_hubs: int = 5,
     hif_depth: int = 12,
     rule_params: dict | None = None,
+    hif_mode: dict | None = None,
     verbose: bool = False,
     target_col: str | None = None,
     run_privacy: bool = False,
@@ -168,6 +169,7 @@ def _compute_generate_report(
             rule_max_rules=rp.get("rule_max_rules", 25),
             rule_min_lift=rp.get("rule_min_lift", 1.0),
             rule_max_antecedents=rp.get("rule_max_antecedents", 2),
+            **(hif_mode or {}),
         )
     except Exception as fe:
         warn(f"Fidelity report skipped: {fe}")
@@ -373,7 +375,14 @@ def _save_generated_output(syn, output_path: str):
 
 
 def cmd_generate(args):
+    from .helpers import _hif_mode_from_args
+
     set_seed(args.seed)
+    try:
+        hif_mode = _hif_mode_from_args(args)
+    except ValueError as e:
+        err(str(e))
+        sys.exit(1)
     input_file, dataset_id, filters, drop_cols = _prepare_generate_request(args)
     gen, seed_df, gen_type = _fit_generate_generator(
         input_file, dataset_id, args, drop_cols
@@ -395,6 +404,7 @@ def cmd_generate(args):
         target_col=getattr(args, "target", None),
         verbose=getattr(args, "verbose", False),
         run_privacy=getattr(args, "privacy", False),
+        hif_mode=hif_mode,
     )
     _print_generate_report(report)
 

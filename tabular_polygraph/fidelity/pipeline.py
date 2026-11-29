@@ -10,9 +10,6 @@ import pandas as pd
 from tabular_polygraph._config import (
     FidelityConfig,
     HIFConfig,
-    LSEConfig,
-    NICConfig,
-    RulesConfig,
 )
 from tabular_polygraph._types import (
     CoverageScore,
@@ -214,7 +211,32 @@ def fidelity_report(
     progress_callback: Any | None = None,
     include_privacy: bool = False,
     privacy_n_attacks: int = 300,
+    hif_legacy: bool = False,
+    hif_target_frr: float | None = None,
+    hif_config: HIFConfig | None = None,
 ) -> dict:
+    """Run the fidelity pipeline.
+
+    HIF runs the v2 configuration unless ``hif_legacy`` is set (originally
+    submitted v1 behaviour) or a full ``hif_config`` is supplied; the
+    ``hif_*``/``rule_*`` arguments override either.
+    """
+    from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
+
+    hif = build_hif_config(
+        legacy=hif_legacy,
+        base=hif_config,
+        hif_epochs=hif_epochs,
+        hif_hubs=hif_hubs,
+        hif_depth=hif_depth,
+        random_state=random_state,
+        target_frr=hif_target_frr,
+        rule_min_confidence=rule_min_confidence,
+        rule_min_support=rule_min_support,
+        rule_max_rules=rule_max_rules,
+        rule_min_lift=rule_min_lift,
+        rule_max_antecedents=rule_max_antecedents,
+    )
     config = FidelityConfig(
         columns=columns,
         target_col=target_col,
@@ -223,21 +245,7 @@ def fidelity_report(
         dataset_type=dataset_type,
         verbose=verbose,
         progress_callback=progress_callback,
-        hif=HIFConfig(
-            epochs=hif_epochs,
-            hubs=hif_hubs,
-            depth=hif_depth,
-            random_state=random_state,
-            nic=NICConfig(),
-            lse=LSEConfig(),
-            rules=RulesConfig(
-                min_confidence=rule_min_confidence,
-                min_support=rule_min_support,
-                max_rules=rule_max_rules,
-                min_lift=rule_min_lift,
-                max_antecedents=rule_max_antecedents,
-            ),
-        ),
+        hif=hif,
     )
 
     pipeline = FidelityPipeline(config)
