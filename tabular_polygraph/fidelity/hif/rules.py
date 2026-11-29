@@ -34,6 +34,9 @@ __all__ = [
     "MAX_RULE_CANDIDATES",
     "mine_implication_rules",
     "rule_violation_score",
+    "rule_match_matrices",
+    "attach_holdout_confidence",
+    "rule_surprise_penalties",
 ]
 
 
@@ -294,3 +297,84 @@ def rule_violation_score(
         "top_violated_rules": rule_diagnostics[:10],
         "violation_examples": violation_examples,
     }
+
+
+def rule_match_matrices(
+    rules: list[dict[str, Any]], df: pd.DataFrame
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return boolean (n_rows, n_rules) matrices: antecedent matched, rule violated."""
+    n = len(df)
+    matched = np.zeros((n, len(rules)), dtype=bool)
+    violated = np.zeros((n, len(rules)), dtype=bool)
+    str_cols: dict[str, np.ndarray] = {}
+
+    def col(name: str) -> np.ndarray:
+        if name not in str_cols:
+            str_cols[name] = df[name].astype(str).to_numpy()
+        return str_cols[name]
+
+    for j, rule in enumerate(rules):
+        mask = np.ones(n, dtype=bool)
+        for ant in rule["antecedents"]:
+            mask &= col(ant["feature"]) == str(ant["value"])
+        matched[:, j] = mask
+        violated[:, j] = mask & (
+            col(rule["consequent_feature"]) != str(rule["consequent_value"])
+        )
+    return matched, violated
+
+
+def attach_holdout_confidence(
+    rules: list[dict[str, Any]], holdout: pd.DataFrame, prior_strength: float = 1.0
+) -> list[dict[str, Any]]:
+    """Add held-out support and (Laplace-smoothed) confidence to each rule.
+
+    ``holdout_confidence`` is the fraction of held-out real rows matching the
+    antecedent that also satisfy the consequent, smoothed towards the mining
+    confidence so rules with few held-out matches are not over-trusted.
+    """
+    if not rules:
+        return rules
+    matched, violated = rule_match_matrices(rules, holdout)
+    out = []
+    n = max(len(holdout), 1)
+    for j, rule in enumerate(rules):
+        m = int(matched[:, j].sum())
+        v = int(violated[:, j].sum())
+        prior = float(rule["confidence"])
+        conf = (m - v + prior_strength * prior) / (m + prior_strength)
+        out.append(
+            {
+                **rule,
+                "holdout_support": round(m / n, 4),
+                "holdout_matches": m,
+                "holdout_violations": v,
+                "holdout_confidence": round(conf, 4),
+            }
+        )
+    return out
+
+
+def rule_surprise_penalties(
+    rules: list[dict[str, Any]], df: pd.DataFrame, eps: float = 1e-3
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Confidence-aware rule penalty (v2).
+
+    Each violated rule contributes ``-log(1 - c)`` where ``c`` is its held-out
+    confidence: violating a rule that real rows break 5% of the time costs
+    about 3.0 nats, one they break 30% of the time about 0.36.  Returns the
+    summed surprise per row, the violation matrix, and the index of the most
+    surprising violated rule per row (-1 if none).
+    """
+    n = len(df)
+    if not rules:
+        return np.zeros(n), np.zeros((n, 0), dtype=bool), np.full(n, -1)
+    _, violated = rule_match_matrices(rules, df)
+    conf = np.array(
+        [float(r.get("holdout_confidence", r["confidence"])) for r in rules]
+    )
+    weights = -np.log(np.clip(1.0 - conf, eps, 1.0))
+    weighted = violated * weights[None, :]
+    surprise = weighted.sum(axis=1)
+    top = np.where(violated.any(axis=1), weighted.argmax(axis=1), -1)
+    return surprise, violated, top
