@@ -1,18 +1,16 @@
 """
 Experiment: Downstream-Utility Threshold Sensitivity (Q3).
 
-Q: "How sensitive are the utility-recovery conclusions to the H < 0.5
-    threshold choice (the appendix shows score-level insensitivity on
-    Census ACS — is that also true for downstream F1)?"
+Q: "How sensitive are the utility-recovery conclusions to HIF's operating
+    point?"
 
-Re-runs the integrity-filtered downstream F1 protocol on the significant
-utility-recovery case (Census ACS, CTGAN, N=10 seeds).  Filtering keeps rows
-with ``row_penalty <= threshold``, and ``row_penalty == 1 - H``, so the sweep
-``threshold in {0.3, 0.5, 0.7}`` corresponds to the retention frontiers
-``H >= {0.7, 0.5, 0.3}``.  The ``threshold`` column of the output CSVs is the
-penalty threshold; ``retention_frontier`` is the equivalent H bound and is what
-should be quoted in prose.  Larger frontier => stricter filter => lower
-retention.
+Re-runs the integrity-filtered downstream F1 protocol on the utility-recovery
+case (Census ACS, CTGAN, N=10 seeds).  HIF sets its flag threshold so that a
+target fraction of held-out real rows is rejected (``target_frr``).  The sweep
+re-thresholds one fitted audit per seed at ``target_frr in TARGET_FRRS`` using
+the stored calibration validities (``calibration.flags_at_frr``), so every
+operating point shares the same fitted auditor.  Larger ``target_frr`` =>
+stricter filter => lower retention.
 
 Run:
     python scripts/10_threshold_utility_sensitivity.py --seeds 10
@@ -34,15 +32,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import audit_hif, generate, load_real, rule_mask, utility_metrics
+from tabular_polygraph.fidelity.hif.calibration import flags_at_frr
 
-THRESHOLDS = [0.3, 0.5, 0.7]
+TARGET_FRRS = [0.01, 0.05, 0.10, 0.20]
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
     summary_rows = []
-    for thr in THRESHOLDS:
-        sub = df[df["threshold"] == thr].dropna(subset=["filtered_f1"])
-        full = df[df["threshold"] == thr].dropna(subset=["full_f1"])
+    for frr in TARGET_FRRS:
+        sub = df[df["target_frr"] == frr].dropna(subset=["filtered_f1"])
+        full = df[df["target_frr"] == frr].dropna(subset=["full_f1"])
         diffs = sub["filtered_f1"].values - full["full_f1"].values
         if len(diffs) >= 3:
             _, p_ttest = stats.ttest_rel(
@@ -61,8 +60,7 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
             p_ttest, p_wilcoxon, ci_low, ci_high = np.nan, np.nan, np.nan, np.nan
         summary_rows.append(
             {
-                "threshold": thr,
-                "retention_frontier": round(1.0 - thr, 2),
+                "target_frr": frr,
                 "filtered_f1": sub["filtered_f1"].mean(),
                 "retention": sub["retention"].mean(),
                 "delta_f1": diffs.mean() if len(diffs) else np.nan,
@@ -98,15 +96,9 @@ def run_threshold_sensitivity(
         util_rule = utility_metrics(real, syn[rmask < 0.5], target, seed)
 
         hif_result = audit_hif(real, syn, seed=seed)
-        pen = hif_result["row_penalties"]
 
-        for thr in THRESHOLDS:
-            # NOTE: ``thr`` is a *penalty* threshold. ``pen == 1 - H``
-            # (auditor.py), so ``pen <= thr`` retains rows with H >= 1 - thr.
-            # thr=0.3 is therefore the STRICTEST arm (retains H >= 0.7) and
-            # thr=0.7 the loosest (retains H >= 0.3).  Report results against
-            # the retention frontier ``1 - thr``, not against ``thr``.
-            mask = pen <= thr
+        for frr in TARGET_FRRS:
+            mask = ~flags_at_frr(hif_result, frr)
             retention = float(mask.mean())
             util = (
                 utility_metrics(real, syn[mask], target, seed)
@@ -116,8 +108,7 @@ def run_threshold_sensitivity(
             rows.append(
                 {
                     "seed": seed,
-                    "threshold": thr,
-                    "retention_frontier": round(1.0 - thr, 2),
+                    "target_frr": frr,
                     "full_f1": util_full["f1"],
                     "rule_f1": util_rule["f1"],
                     "filtered_f1": util["f1"],
@@ -127,9 +118,9 @@ def run_threshold_sensitivity(
         print(
             f"  seed {seed}: full_f1={util_full['f1']:.3f} "
             + " ".join(
-                f"| H>={round(1 - thr, 2)}: f1={next(r['filtered_f1'] for r in rows if r['seed'] == seed and r['threshold'] == thr):.3f} "
-                f"ret={next(r['retention'] for r in rows if r['seed'] == seed and r['threshold'] == thr):.0f}%"
-                for thr in THRESHOLDS
+                f"| frr={frr}: f1={next(r['filtered_f1'] for r in rows if r['seed'] == seed and r['target_frr'] == frr):.3f} "
+                f"ret={next(r['retention'] for r in rows if r['seed'] == seed and r['target_frr'] == frr):.0f}%"
+                for frr in TARGET_FRRS
             )
         )
 
@@ -143,10 +134,10 @@ def run_threshold_sensitivity(
     )
 
     print("\n" + "=" * 90)
-    print("Downstream-F1 Threshold Sensitivity (mean over seeds)")
+    print("Downstream-F1 sensitivity to HIF target FRR (mean over seeds)")
     print("=" * 90)
     print(
-        f"{'H >=':>10} | {'F1':>6} | {'retention':>9} | "
+        f"{'target FRR':>10} | {'F1':>6} | {'retention':>9} | "
         f"{'delta_F1':>8} | {'p(ttest)':>8} | {'p(wilcox)':>9} | {'95% CI':>16}"
     )
     for _, r in summary.iterrows():
@@ -156,7 +147,7 @@ def run_threshold_sensitivity(
             else "N/A"
         )
         print(
-            f"{r['retention_frontier']:>10} | {r['filtered_f1']:>6.3f} | {r['retention']:>8.1f}% | "
+            f"{r['target_frr']:>10} | {r['filtered_f1']:>6.3f} | {r['retention']:>8.1f}% | "
             f"{r['delta_f1']:>+8.3f} | {r['p_ttest']:>8.4f} | {r['p_wilcoxon']:>9.4f} | {ci:>16}"
         )
     full_f1 = df["full_f1"].dropna().mean()
@@ -166,7 +157,7 @@ def run_threshold_sensitivity(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Downstream-F1 sensitivity to HIF threshold (Q3)"
+        description="Downstream-F1 sensitivity to the HIF operating point (Q3)"
     )
     parser.add_argument("--dataset", default="census_acs")
     parser.add_argument("--target", default="household_income")

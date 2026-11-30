@@ -1,17 +1,19 @@
 """
 Experiment: HIF F1 at a matched operating point (held-out error types).
 
-Table 2 (see 05_heldout_error_baselines.py) reports HIF F1 at the fixed
-non-parametric threshold H > 0.5, while IF/LOF are given a tuned
+Table 2 (see 05_heldout_error_baselines.py) reports HIF F1 at its own
+operating point (threshold calibrated on held-out real rows to reject
+``target_frr`` of them), while IF/LOF are
+given a tuned
 ``contamination`` parameter equal to the known corruption rate. This script
 recomputes HIF F1 at the *same* operating point as those baselines: it flags the
 top ``n_corrupt = max(1, int(n_rows * level))`` rows by HIF penalty, matching
 the oracle calibration advantage granted to the baselines.
 
-HIF detection is re-run with the current library code, which is verified to
-reproduce the committed 05 outputs exactly (see tests). The script writes
-``outputs/heldout_errors_matched.csv`` with per-seed H > 0.5 and matched-rate
-F1 for HIF alongside the committed IF/LOF F1 at contamination = level.
+HIF detection is re-run with the current library code. The
+script writes ``outputs/heldout_errors_matched.csv`` with per-seed F1 at HIF's
+own operating point and at the matched rate, alongside the committed IF/LOF F1
+at contamination = level.
 
 Run:
     python scripts/05_heldout_matched_threshold.py --dataset census_acs --rows 2000 \
@@ -163,7 +165,7 @@ def run_experiment(
     merged = summary.merge(base, left_on="error_type", right_index=True, how="left")
     for _, row in merged.iterrows():
         print(
-            f"{row['error_type']:<24} HIF@0.5: {row['f1_threshold_mean']:.3f} "
+            f"{row['error_type']:<24} HIF@own: {row['f1_threshold_mean']:.3f} "
             f"| HIF@matched: {row['f1_matched_mean']:.3f} "
             f"| IF: {row.get('IsolationForest', float('nan')):.3f} "
             f"| LOF: {row.get('LOF', float('nan')):.3f} "

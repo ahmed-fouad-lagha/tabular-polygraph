@@ -229,9 +229,10 @@ def detect_lof(
 def detect_hif(
     real: pd.DataFrame, syn: pd.DataFrame, seed: int = 42
 ) -> tuple[np.ndarray, np.ndarray]:
+    """HIF flags at its calibrated operating point and continuous penalties."""
     result = audit_hif(real, syn, seed=seed)
-    scores = result["row_penalties"]
-    preds = (scores > 0.5).astype(int)
+    scores = np.asarray(result["row_penalties"])
+    preds = np.asarray(result["row_flags"], dtype=bool).astype(int)
     return preds, scores
 
 

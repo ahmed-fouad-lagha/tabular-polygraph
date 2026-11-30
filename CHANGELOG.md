@@ -9,30 +9,37 @@
   plus the other numeric columns) and audits every numeric column, including hubs.
 - Conformal calibration: part of the real data (`calibration_fraction`, 0.2) is
   held out; each layer score becomes a conformal p-value and the flag threshold
-  rejects `target_frr` (0.05) of held-out real rows.
+  rejects `target_frr` (0.05) of held-out real rows.  This replaces the fixed
+  0.5 penalty threshold and the `violation_threshold`/`component_floor` options.
 - Rules carry a confidence-aware penalty `-log(1 - c)` using held-out confidence;
-  the hard veto remains available (`RulesConfig.penalty="veto"`).
-- Aggregators: geometric (default), arithmetic, harmonic, product, min, vote.
+  a hard veto is available as an ablation (`RulesConfig.penalty="veto"`).
+- Aggregators: geometric (default), arithmetic, harmonic, product, min, vote;
+  ablation modes `lse_rules` and `nic_rules` added.
 - Each flagged row is attributed to a layer and a column.
-- `HIFConfig.legacy()` / `hif_score(..., legacy=True)` / `--hif-legacy`
-  reproduce the v1 behaviour.
+- Binning labels depend only on the fitted edges (constant subsets of a column
+  were previously relabelled `bin_0`).
+- `LSEConfig.cv_splits`, `high_cardinality_cap` and `confidence_floor` are now
+  honoured (they were previously hard-coded).
 
 ### API
 - `hif_score` returns `row_flags`, `row_validity`, `row_attribution`,
-  `row_attribution_layer`, `layer_pvalues`, per-rule held-out statistics and the
-  calibrated threshold. In v2, `hif_score` is the fraction of passing rows.
-- `hif_score` accepts a full `config=` and builds configurations with
-  `build_hif_config`; unknown options raise `TypeError`.
+  `row_attribution_layer`, `layer_pvalues`, `calibration_validity`, per-rule
+  held-out statistics and the calibrated `validity_threshold`; `hif_score` is the
+  fraction of passing rows.  `calibration.flags_at_frr` re-thresholds a result at
+  another target rate without refitting.
+- `hif_score` accepts a full `config=` and `calibration_data=`; options are
+  applied with `build_hif_config`, and unknown options raise `TypeError`.
 - HIF configuration modes are typed (`Literal`) and validated.
-- `HIFMetric` / `fidelity_report` pass the complete `HIFConfig` (previously
-  only selected fields were forwarded); new `hif_legacy`, `hif_target_frr`,
-  `hif_config` arguments and `--hif-legacy` / `--hif-target-frr` CLI options.
-- New `TabDDPMGenerator` (synthcity), run in a separate environment.
+- `HIFMetric` / `fidelity_report` pass the complete `HIFConfig` (previously only
+  selected fields were forwarded); `fidelity_report(hif_config=...,
+  hif_target_frr=...)` and the `--hif-target-frr` CLI option.
+- New `TabDDPMGenerator` (synthcity), run in a separate environment; available
+  as `--generator tabddpm`.
 
 ### Experiments
-- CTGAN/TVAE train for 300 epochs (v1 experiments used 50).
+- CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).
 - Generated cohorts and training-loss traces are cached on disk.
-- Scripts use the auditor's `row_flags` instead of a fixed 0.5 cut-off.
+- Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version
 

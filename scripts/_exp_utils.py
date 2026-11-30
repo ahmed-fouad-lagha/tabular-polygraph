@@ -57,11 +57,9 @@ os.environ.setdefault(
     str(Path(__file__).resolve().parents[1] / ".venv-tabddpm" / "bin" / "python"),
 )
 
-# Revision v2: CTGAN/TVAE are trained for 300 epochs (the CTGAN/SDV default);
-# the originally submitted runs used 50.  Loss traces are written next to the
-# cached samples so convergence can be checked.
+# CTGAN/TVAE training budget (the CTGAN/SDV default).  Loss traces are written
+# next to the cached samples so convergence can be checked.
 DEFAULT_GENERATOR_EPOCHS = 300
-LEGACY_GENERATOR_EPOCHS = 50
 
 # Generated cohorts are cached on disk keyed by (training-data hash,
 # generator, seed, epochs, n) so every experiment reuses the same synthetic
@@ -141,10 +139,12 @@ def generate(
     cls = GENERATORS[generator]
     effective_epochs = generator_epochs(generator, epochs)
     cache_path = _cache_path(real, n, seed, generator, effective_epochs)
+    # Seed first so global RNG state after this call is the same on cache hits
+    # and misses.
+    set_seed(seed)
     if _cache_enabled() and cache_path.exists():
         return pd.read_parquet(cache_path)
 
-    set_seed(seed)
     kwargs = dict(GENERATOR_SETTINGS.get(generator, {}))
     if effective_epochs is not None:
         kwargs["epochs"] = effective_epochs
@@ -156,14 +156,38 @@ def generate(
     syn = syn.drop(columns=["syn_id"], errors="ignore").reset_index(drop=True)
 
     if _cache_enabled():
-        SYNTH_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        tmp = cache_path.with_suffix(".tmp")
-        syn.to_parquet(tmp, index=False)
-        tmp.replace(cache_path)
-        losses = _loss_trace(gen)
-        if losses is not None:
-            losses.to_csv(cache_path.with_suffix(".loss.csv"), index=False)
+        _write_cache(cache_path, syn, _loss_trace(gen))
     return syn
+
+
+def _atomic_write(path: Path, write) -> None:
+    """Write via a unique temp file in the same directory, then rename.
+
+    Concurrent writers of the same key each use their own temp file; the last
+    rename wins and readers never see a partially written file.
+    """
+    import tempfile
+
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        write(tmp)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _write_cache(
+    cache_path: Path, syn: pd.DataFrame, losses: pd.DataFrame | None
+) -> None:
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    if losses is not None:
+        _atomic_write(
+            cache_path.with_suffix(".loss.csv"),
+            lambda p: losses.to_csv(p, index=False),
+        )
+    _atomic_write(cache_path, lambda p: syn.to_parquet(p, index=False))
 
 
 def _loss_trace(gen) -> pd.DataFrame | None:

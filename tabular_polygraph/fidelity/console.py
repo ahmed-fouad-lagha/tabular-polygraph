@@ -106,7 +106,7 @@ class ConsoleFormatter:
                 f"    Mean penalty           : {lg.get('mean_penalty_pct', PLACEHOLDER)}%"
             )
             lines.append(
-                f"    Noise floor threshold  : {lg.get('violation_threshold', PLACEHOLDER)}"
+                f"    Calibrated FRR target  : {lg.get('target_frr', PLACEHOLDER)}"
             )
             lines.append(
                 f"    Violations found       : {lg.get('num_hif_violations', PLACEHOLDER)} (rules mined: {lg.get('num_rules_mined', PLACEHOLDER)})"

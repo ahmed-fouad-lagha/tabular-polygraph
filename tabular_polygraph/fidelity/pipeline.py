@@ -167,7 +167,8 @@ def _logical(report: FidelityReport, result: dict) -> None:
             hif_violation_rate_pct=result.get("hif_violation_rate_pct", 0.0),
             mean_penalty_pct=result.get("mean_penalty_pct", 0.0),
             num_hif_violations=result.get("num_hif_violations", 0),
-            violation_threshold=result.get("violation_threshold"),
+            validity_threshold=result.get("validity_threshold"),
+            target_frr=result.get("target_frr"),
             nic_violation_rate_pct=result.get("nic_violation_rate_pct", 0.0),
             lse_violation_rate_pct=result.get("lse_violation_rate_pct", 0.0),
             rule_violation_rate_pct=result.get("rule_violation_rate_pct", 0.0),
@@ -198,34 +199,31 @@ def fidelity_report(
     target_col: str | None = None,
     include_downstream: bool = True,
     columns: list[str] | None = None,
-    rule_min_confidence: float = 0.95,
-    rule_min_support: float = 0.005,
-    rule_max_rules: int = 25,
-    rule_min_lift: float = 1.0,
-    rule_max_antecedents: int = 2,
-    hif_epochs: int = 10,
-    hif_hubs: int = 5,
-    hif_depth: int = 12,
-    random_state: int = 42,
+    rule_min_confidence: float | None = None,
+    rule_min_support: float | None = None,
+    rule_max_rules: int | None = None,
+    rule_min_lift: float | None = None,
+    rule_max_antecedents: int | None = None,
+    hif_epochs: int | None = None,
+    hif_hubs: int | None = None,
+    hif_depth: int | None = None,
+    random_state: int | None = None,
     verbose: bool = False,
     progress_callback: Any | None = None,
     include_privacy: bool = False,
     privacy_n_attacks: int = 300,
-    hif_legacy: bool = False,
     hif_target_frr: float | None = None,
     hif_config: HIFConfig | None = None,
 ) -> dict:
     """Run the fidelity pipeline.
 
-    HIF runs the v2 configuration unless ``hif_legacy`` is set (originally
-    submitted v1 behaviour) or a full ``hif_config`` is supplied; the
-    ``hif_*``/``rule_*`` arguments override either.
+    HIF uses ``hif_config`` (default ``HIFConfig()``); ``hif_*``/``rule_*``
+    arguments and ``random_state`` override it when not ``None``.
     """
     from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
 
     hif = build_hif_config(
-        legacy=hif_legacy,
-        base=hif_config,
+        hif_config,
         hif_epochs=hif_epochs,
         hif_hubs=hif_hubs,
         hif_depth=hif_depth,
@@ -241,7 +239,7 @@ def fidelity_report(
         columns=columns,
         target_col=target_col,
         include_downstream=include_downstream,
-        random_state=random_state,
+        random_state=hif.random_state,
         dataset_type=dataset_type,
         verbose=verbose,
         progress_callback=progress_callback,
@@ -264,7 +262,7 @@ def fidelity_report(
                 quasi_id_cols=None,
                 numeric_cols=None,
                 n_attacks=privacy_n_attacks,
-                seed=random_state,
+                seed=hif.random_state,
             )
             report_dict["privacy"] = privacy_report
         except Exception as e:

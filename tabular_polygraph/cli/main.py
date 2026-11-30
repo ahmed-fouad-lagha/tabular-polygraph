@@ -16,20 +16,14 @@ from .helpers import _positive_int
 from .utils import dim
 
 
-def _add_hif_mode_arguments(p: argparse.ArgumentParser) -> None:
-    """HIF mode options shared by the ``generate`` and ``evaluate`` commands."""
+def _add_hif_arguments(p: argparse.ArgumentParser) -> None:
+    """HIF options shared by the ``generate`` and ``evaluate`` commands."""
     p.add_argument(
         "--hif-target-frr",
         type=float,
         default=None,
         metavar="RATE",
-        help="Fraction of held-out real rows HIF may reject (v2 calibration; "
-        "default: 0.05)",
-    )
-    p.add_argument(
-        "--hif-legacy",
-        action="store_true",
-        help="Use the originally published (v1) HIF configuration",
+        help="Fraction of held-out real rows HIF may reject (default: 0.05)",
     )
 
 
@@ -131,7 +125,7 @@ def main():
     p.add_argument(
         "--hif-depth", type=int, default=12, help="Max depth for sentinel forests"
     )
-    _add_hif_mode_arguments(p)
+    _add_hif_arguments(p)
     p.add_argument(
         "--drop-cols",
         type=str,
@@ -197,7 +191,7 @@ def main():
     p.add_argument(
         "--hif-depth", type=int, default=12, help="Max depth for sentinel forests"
     )
-    _add_hif_mode_arguments(p)
+    _add_hif_arguments(p)
     p.add_argument(
         "--drop-cols",
         type=str,

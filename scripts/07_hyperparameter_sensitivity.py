@@ -6,7 +6,7 @@ Q: "Is HIF sensitive to hyperparameter choices or robust across settings?"
 Sweeps three HIF hyperparameters on Census ACS data:
   1. Hub count K:          {1, 3, 5, 10, 15}
   2. Confidence percentile: {1, 3, 5, 10}
-  3. Violation threshold:   {0.3, 0.5, 0.7}
+  3. Target false-rejection rate on held-out real rows: {0.01, 0.05, 0.10, 0.20}
 
 Uses N seeds per configuration and reports mean +/- SEM.
 
@@ -36,7 +36,7 @@ def run_single_config(
     syn_df: pd.DataFrame,
     hif_hubs: int,
     confidence_percentile: float,
-    violation_threshold: float,
+    target_frr: float,
     seed: int,
 ) -> dict:
     res = audit_hif(
@@ -45,7 +45,7 @@ def run_single_config(
         seed=seed,
         hif_hubs=hif_hubs,
         confidence_percentile=confidence_percentile,
-        violation_threshold=violation_threshold,
+        target_frr=target_frr,
     )
     return {
         "hif_score": res["hif_score"],
@@ -93,7 +93,7 @@ def main() -> None:
 
     hub_counts = [1, 3, 5, 10, 15]
     percentiles = [1, 3, 5, 10]
-    thresholds = [0.3, 0.5, 0.7]
+    target_frrs = [0.01, 0.05, 0.10, 0.20]
 
     all_results: list[dict] = []
 
@@ -111,7 +111,7 @@ def main() -> None:
         scores, rates = [], []
         for s in range(N_SEEDS):
             _, syn_df = per_seed_data(s)
-            r = run_single_config(real_df, syn_df, k, 5.0, 0.5, BASE_SEED + s)
+            r = run_single_config(real_df, syn_df, k, 5.0, 0.05, BASE_SEED + s)
             scores.append(r["hif_score"])
             rates.append(r["violation_rate"])
         all_results.append(
@@ -135,7 +135,7 @@ def main() -> None:
         scores, rates = [], []
         for s in range(N_SEEDS):
             _, syn_df = per_seed_data(s)
-            r = run_single_config(real_df, syn_df, 5, float(p), 0.5, BASE_SEED + s)
+            r = run_single_config(real_df, syn_df, 5, float(p), 0.05, BASE_SEED + s)
             scores.append(r["hif_score"])
             rates.append(r["violation_rate"])
         all_results.append(
@@ -153,9 +153,9 @@ def main() -> None:
             f"  P={p:>2d}: HIF={np.mean(scores):.4f} +/- {np.std(scores, ddof=1) / np.sqrt(N_SEEDS):.4f}"
         )
 
-    # Sweep 3: Violation threshold
-    print("\n[Sweep 3] Violation threshold...")
-    for t in thresholds:
+    # Sweep 3: Target false-rejection rate (HIF operating point)
+    print("\n[Sweep 3] Target false-rejection rate...")
+    for t in target_frrs:
         scores, rates = [], []
         for s in range(N_SEEDS):
             _, syn_df = per_seed_data(s)
@@ -164,8 +164,8 @@ def main() -> None:
             rates.append(r["violation_rate"])
         all_results.append(
             {
-                "sweep": "violation_threshold",
-                "param": "threshold",
+                "sweep": "target_frr",
+                "param": "target_frr",
                 "value": t,
                 "hif_score_mean": np.mean(scores),
                 "hif_score_se": np.std(scores, ddof=1) / np.sqrt(N_SEEDS),
@@ -174,7 +174,7 @@ def main() -> None:
             }
         )
         print(
-            f"  T={t:.1f}: HIF={np.mean(scores):.4f} +/- {np.std(scores, ddof=1) / np.sqrt(N_SEEDS):.4f}"
+            f"  FRR={t:.2f}: HIF={np.mean(scores):.4f} +/- {np.std(scores, ddof=1) / np.sqrt(N_SEEDS):.4f}"
         )
 
     df = pd.DataFrame(all_results)

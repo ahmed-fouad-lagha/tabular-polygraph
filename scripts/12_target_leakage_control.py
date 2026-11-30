@@ -15,7 +15,8 @@ This script re-runs the utility-filtering protocol under three auditor
 configurations, holding the synthetic cohort fixed within each seed so the
 three arms differ only in what the auditor is allowed to see:
 
-    A  published  -- auditor sees every column; target eligible as a hub
+    A  published  -- the paper's protocol: auditor sees every column; target
+                     eligible as a hub
     B  no-hub     -- auditor sees every column, but the target is removed from
                      the hub candidate set, so no sentinel predicts the target
                      (it may still act as a predictor for other hubs)
@@ -26,9 +27,8 @@ is blind to the label, the remediation claim is structural.
 
 Following the canonical protocol of scripts 03--04, each seed draws its own
 real-data sample (seed-specific `load_real`), so within each seed the auditor,
-the synthetic cohort, and the retained subset match the published per-seed
-configuration; arm A therefore reproduces the retention and Delta-F1 of the
-corresponding row in Table 3.
+the synthetic cohort, and the retained subset follow the per-seed protocol of
+Table 3.  All arms use the library's default HIF configuration.
 
 Run:
     python scripts/12_target_leakage_control.py --seeds 10
@@ -91,10 +91,8 @@ def audit_arm(
 ) -> tuple[np.ndarray, list[str]]:
     """Return (row_flags, selected_hubs) for one auditor configuration.
 
-    Uses ``HIFConfig()``'s default ``random_state`` (42) for every arm.  The
-    published runs called ``hif_score(..., random_state=seed)``, which silently
-    discards the argument, so they too always audited at 42 -- arm A therefore
-    reproduces the published baseline exactly.
+    Uses ``HIFConfig()`` (the current default configuration) with its default
+    ``random_state`` (42) for every arm.
     """
     columns = real.columns.intersection(syn.columns).tolist()
 

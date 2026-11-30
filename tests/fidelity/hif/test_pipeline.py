@@ -54,7 +54,7 @@ def test_hif_numeric_only():
     assert result["violation_rate"] == 0.0
 
 
-def test_hif_geometric_mean_non_compensatory():
+def test_hif_detects_shuffled_categorical_column():
     np.random.seed(42)
     real = pd.DataFrame(
         {
@@ -64,13 +64,11 @@ def test_hif_geometric_mean_non_compensatory():
         }
     )
     syn = real.copy()
-    res_clean = hif_score(real, syn, verbose=False, hif_epochs=2, component_floor=1e-4)
+    res_clean = hif_score(real, syn, verbose=False, hif_epochs=2)
 
     syn_corrupt = syn.copy()
     syn_corrupt["cat1"] = np.random.choice(["A", "B"], 100)
-    res_corrupt = hif_score(
-        real, syn_corrupt, verbose=False, hif_epochs=2, component_floor=1e-4
-    )
+    res_corrupt = hif_score(real, syn_corrupt, verbose=False, hif_epochs=2)
 
     assert res_corrupt["hif_score"] < res_clean["hif_score"]
 

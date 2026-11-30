@@ -43,8 +43,7 @@ class HIFMetric(Metric):
             "hif_violation_rate_pct": round(float(result["violation_rate"] * 100.0), 2),
             "mean_penalty_pct": round(float(result["mean_penalty"] * 100.0), 2),
             "num_hif_violations": int(result["num_violations"]),
-            "violation_threshold": result.get("violation_threshold"),
-            "calibration": result.get("calibration"),
+            "validity_threshold": result.get("validity_threshold"),
             "target_frr": result.get("target_frr"),
             "nic_violation_rate_pct": round(
                 float(result.get("nic_violation_rate", 0) * 100.0), 2

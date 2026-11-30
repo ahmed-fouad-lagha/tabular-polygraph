@@ -52,7 +52,8 @@ class LogicalScore:
     hif_violation_rate_pct: float = 0.0
     mean_penalty_pct: float = 0.0
     num_hif_violations: int = 0
-    violation_threshold: float | None = None
+    validity_threshold: float | None = None
+    target_frr: float | None = None
     nic_violation_rate_pct: float = 0.0
     lse_violation_rate_pct: float = 0.0
     rule_violation_rate_pct: float = 0.0

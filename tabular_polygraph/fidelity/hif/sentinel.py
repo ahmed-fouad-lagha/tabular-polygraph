@@ -99,7 +99,15 @@ class LogicalSentinelEnsemble:
         x_encoded: pd.DataFrame,
         potential_hubs: list[str] | None = None,
     ) -> list[str]:
-        """Discover 'Manifold Hubs' using predictive synergy (captures higher-order interactions)."""
+        """Select hub columns: those the rest of the row predicts best.
+
+        Each candidate is scored by cross-validated accuracy expressed as the
+        normalised gain over always predicting its majority value,
+        ``(acc - majority) / (1 - majority)``: 0 means no better than the
+        majority guess, 1 means perfect.  Raw accuracy would favour columns
+        dominated by a single value.  Candidates below ``min_hub_gain`` are
+        discarded; the top ``top_n_hubs`` remain.
+        """
         cols = potential_hubs if potential_hubs is not None else df.columns
         scores = {}
 
@@ -119,7 +127,7 @@ class LogicalSentinelEnsemble:
             if n_unique < 2:
                 continue
 
-            if n_unique > 50 and n_unique > len(y) * 0.15:
+            if n_unique > self.config.high_cardinality_cap and n_unique > len(y) * 0.15:
                 continue
 
             clf = RandomForestClassifier(
@@ -129,7 +137,7 @@ class LogicalSentinelEnsemble:
                 random_state=self.random_state,
                 max_features=self.config.max_features_discovery,
             )
-            n_splits = min(5, n_unique)
+            n_splits = min(self.config.cv_splits, n_unique)
             try:
                 with warnings.catch_warnings():
                     warnings.filterwarnings(
@@ -144,17 +152,11 @@ class LogicalSentinelEnsemble:
             except (ValueError, TypeError):
                 continue
 
-            if self.config.hub_ranking == "gain":
-                # Normalised gain over always predicting the majority class:
-                # 0 = no better than the majority guess, 1 = perfect.  Raw
-                # accuracy rewards columns dominated by one value.
-                majority = float(y.value_counts(normalize=True).iloc[0])
-                gain = (accuracy - majority) / max(1.0 - majority, 1e-12)
-                if gain <= 0.0 or gain < self.config.min_hub_gain:
-                    continue
-                scores[hub_col] = gain
-            else:
-                scores[hub_col] = accuracy
+            majority = float(y.value_counts(normalize=True).iloc[0])
+            gain = (accuracy - majority) / max(1.0 - majority, 1e-12)
+            if gain <= 0.0 or gain < self.config.min_hub_gain:
+                continue
+            scores[hub_col] = gain
 
         self.hub_scores = dict(scores)
         sorted_hubs = sorted(scores.items(), key=lambda x: x[1], reverse=True)
@@ -237,7 +239,8 @@ class LogicalSentinelEnsemble:
                     probs_true[mask] = oob_probs[mask, idx]
 
             self.confidence_floors[hub_col] = max(
-                float(np.nanpercentile(probs_true, self.confidence_percentile)), 0.01
+                float(np.nanpercentile(probs_true, self.confidence_percentile)),
+                self.config.confidence_floor,
             )
 
         self.is_trained = True

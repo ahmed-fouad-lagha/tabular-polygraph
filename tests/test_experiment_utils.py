@@ -165,3 +165,30 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(tmp_path) -> None
         output_dir=tmp_path,
     )
     assert calls["load_count"] == 1
+
+
+def test_generate_reseeds_on_cache_hit(monkeypatch, tmp_path) -> None:
+    import _exp_utils
+
+    monkeypatch.setattr(_exp_utils, "SYNTH_CACHE_DIR", tmp_path)
+    rng = np.random.default_rng(6)
+    real = pd.DataFrame({"a": rng.choice(["x", "y"], 200), "b": rng.normal(size=200)})
+    _exp_utils.generate(real, 50, 11, "gaussian")
+    after_miss = np.random.random()
+    _exp_utils.generate(real, 50, 11, "gaussian")
+    after_hit = np.random.random()
+    assert after_miss == after_hit
+    assert not list(tmp_path.glob(".*"))  # no leftover temp files
+
+
+def test_atomic_write_leaves_no_temp_on_failure(tmp_path) -> None:
+    import pytest
+
+    import _exp_utils
+
+    def boom(_):
+        raise OSError("disk full")
+
+    with pytest.raises(OSError):
+        _exp_utils._atomic_write(tmp_path / "x.parquet", boom)
+    assert list(tmp_path.iterdir()) == []
