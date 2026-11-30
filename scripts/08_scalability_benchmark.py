@@ -62,7 +62,6 @@ def main() -> None:
         hubs=5,
         depth=12,
         confidence_percentile=5.0,
-        violation_threshold=0.5,
         rules=RulesConfig(
             min_confidence=0.95,
             min_support=0.005,

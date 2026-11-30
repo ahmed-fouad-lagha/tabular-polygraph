@@ -105,3 +105,27 @@ def test_cli_factory_builds_tabddpm():
     gen = _create_generator_instance("tabddpm", verbose=False, epochs=5)
     assert isinstance(gen, TabDDPMGenerator)
     assert gen._epochs == 5
+
+
+def test_cli_passes_seed_to_tabddpm(monkeypatch, tmp_path):
+    from tabular_polygraph.cli import generate as gen_cli
+    from tabular_polygraph.cli import helpers
+
+    captured = {}
+
+    class _Dummy:
+        def fit(self, df):
+            return self
+
+    def fake_factory(generator_type, **kwargs):
+        captured.update(generator_type=generator_type, **kwargs)
+        return _Dummy()
+
+    monkeypatch.setattr(helpers, "_create_generator_instance", fake_factory)
+    data = tmp_path / "d.csv"
+    _data(50).to_csv(data, index=False)
+    gen_cli._fit_custom_input_generator(
+        str(data), [], generator_type="tabddpm", seed=123
+    )
+    assert captured["generator_type"] == "tabddpm"
+    assert captured["seed"] == 123

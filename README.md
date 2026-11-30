@@ -38,11 +38,9 @@ HIF provides:
 
 #### Versions
 
-`v2` (this branch, the journal revision) is the default. The originally submitted
-configuration (raw-accuracy hub ranking, categorical-only NIC context, hard rule
-vetoes, fixed 0.5 penalty threshold) is kept for comparison as `HIFConfig.legacy()`,
-`hif_score(..., legacy=True)` or `--hif-legacy` on the CLI. The v1 code is archived as
-release [v1.0.0](https://doi.org/10.5281/zenodo.24664527).
+The code accompanying the originally submitted manuscript is release
+[v1.0.0](https://doi.org/10.5281/zenodo.24664527) (git tag `v1.0.0`); see
+[CHANGELOG.md](CHANGELOG.md) for what changed since.
 
 #### Validation and scope
 
@@ -117,7 +115,7 @@ tabular-polygraph evaluate <real_data_path> <synthetic_data_path> \
 ```
 
 `--hif-target-frr` sets the fraction of held-out real rows HIF may reject (default
-0.05); `--hif-legacy` runs the originally submitted v1 configuration.
+0.05).
 
 ## Python API
 

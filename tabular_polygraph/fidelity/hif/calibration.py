@@ -1,7 +1,7 @@
 """
 tabular_polygraph.fidelity.hif.calibration
 ------------------------------------------
-Conformal calibration and layer aggregation for HIF (v2).
+Conformal calibration and layer aggregation for HIF.
 
 Each HIF layer emits a raw anomaly score (higher = less consistent with the
 reference data).  Scores are converted to conformal p-values against held-out
@@ -20,6 +20,7 @@ __all__ = [
     "conformal_pvalues",
     "aggregate_validities",
     "frr_threshold",
+    "flags_at_frr",
 ]
 
 
@@ -78,3 +79,15 @@ def frr_threshold(calibration_validity: np.ndarray, method: str, target_frr: flo
     if len(calibration_validity) == 0:
         return 0.0
     return float(np.quantile(calibration_validity, target_frr))
+
+
+def flags_at_frr(result: dict, target_frr: float) -> np.ndarray:
+    """Re-threshold a conformal ``hif_score`` result at another target FRR.
+
+    Uses the held-out calibration validities stored in the result, so no
+    refitting is needed.
+    """
+    tau = frr_threshold(
+        np.asarray(result["calibration_validity"]), result["aggregation"], target_frr
+    )
+    return np.asarray(result["row_validity"]) < tau

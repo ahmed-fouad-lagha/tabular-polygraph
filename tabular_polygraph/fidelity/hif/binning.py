@@ -29,15 +29,12 @@ def fit_binning(
 ) -> dict[str, np.ndarray | None]:
     """Learn bin edges from REAL data only.
 
-    Returns a dict mapping column name to its bin edges (for pd.cut) or None
-    if the column is already discrete (<= n_bins unique values).
+    Returns a dict mapping column name to its bin edges (for pd.cut), or None
+    if the column is categorical or already discrete (<= n_bins unique values).
     """
     edges: dict[str, np.ndarray | None] = {}
     for col in columns:
-        if not pd.api.types.is_numeric_dtype(df[col]) or df[col].nunique() <= 1:
-            edges[col] = None
-            continue
-        if df[col].nunique() <= n_bins:
+        if not pd.api.types.is_numeric_dtype(df[col]) or df[col].nunique() <= n_bins:
             edges[col] = None
             continue
         try:
@@ -61,27 +58,23 @@ def apply_binning(
 ) -> pd.DataFrame:
     """Apply pre-fitted bin edges to any DataFrame (real or synthetic).
 
-    Columns with None edges are either categorical (kept as-is) or have
-    <= n_bins unique values (labeled as ``bin_<value>``).
+    Columns with None edges are either categorical (kept as-is) or discrete
+    numeric (labelled ``bin_<value>``).  Labels depend only on the fitted
+    ``edges``, never on the frame being binned, so real, calibration and
+    synthetic frames are labelled consistently.
     """
     df_binned = df.copy()
     for col in columns:
-        if col not in edges or edges[col] is None:
+        bin_edges = edges.get(col)
+        if bin_edges is None:
             if pd.api.types.is_numeric_dtype(df[col]):
-                if df[col].nunique() <= 1:
-                    df_binned[col] = df[col].apply(
-                        lambda v: "bin_0" if pd.notna(v) else v
-                    )
-                else:
-                    df_binned[col] = df[col].apply(
-                        lambda v: f"bin_{v}" if pd.notna(v) else v
-                    )
+                df_binned[col] = df[col].apply(
+                    lambda v: f"bin_{v}" if pd.notna(v) else v
+                )
             else:
                 df_binned[col] = df[col].apply(lambda v: v if pd.isna(v) else str(v))
             continue
 
-        bin_edges = edges[col]
-        assert bin_edges is not None
         try:
             bin_indices = np.digitize(df[col].values, bin_edges[1:-1])
             df_binned[col] = [

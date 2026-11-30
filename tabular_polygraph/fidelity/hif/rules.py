@@ -358,7 +358,7 @@ def attach_holdout_confidence(
 def rule_surprise_penalties(
     rules: list[dict[str, Any]], df: pd.DataFrame, eps: float = 1e-3
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Confidence-aware rule penalty (v2).
+    """Confidence-aware rule penalty.
 
     Each violated rule contributes ``-log(1 - c)`` where ``c`` is its held-out
     confidence: violating a rule that real rows break 5% of the time costs

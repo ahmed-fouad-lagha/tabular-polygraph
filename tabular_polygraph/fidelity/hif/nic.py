@@ -48,7 +48,7 @@ class NeighborInvariantContinuity:
         self.encoder = ManifoldEncoder()
         self.random_state = random_state
         self._collapsed: dict[str, bool] = {}
-        # v2: other numeric columns used as extra predictors (leave-one-out).
+        # Other numeric columns used as extra predictors (leave-one-out).
         self.numeric_context_cols: list[str] = []
         self.numeric_context_scaler: StandardScaler | None = None
         self.column_penalties: dict[str, np.ndarray] = {}
@@ -195,7 +195,7 @@ class NeighborInvariantContinuity:
     ) -> None:
         """Fit non-linear regressors on the training manifold.
 
-        ``numeric_context`` (v2) supplies numeric columns used as additional
+        ``numeric_context`` supplies numeric columns used as additional
         predictors; each target is predicted from all *other* columns.
         """
         valid_cols = self._continuous_columns(continuous_df)

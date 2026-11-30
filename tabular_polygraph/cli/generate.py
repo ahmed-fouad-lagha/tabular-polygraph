@@ -50,6 +50,7 @@ def _fit_custom_input_generator(
     generator_type: str = "copula",
     epochs: int | None = None,
     verbose: bool = False,
+    seed: int = 42,
 ):
     if not Path(input_file).exists():
         raise FileNotFoundError(input_file)
@@ -77,6 +78,9 @@ def _fit_custom_input_generator(
     gen_kwargs: dict[str, Any] = {"verbose": verbose}
     if epochs is not None:
         gen_kwargs["epochs"] = epochs
+    if generator_type == "tabddpm":
+        # Trains in a subprocess, so the parent's global seed does not apply.
+        gen_kwargs["seed"] = seed
 
     gen = _create_generator_instance(
         _resolve_generator_type(input_file, generator_type), **gen_kwargs
@@ -105,6 +109,7 @@ def _fit_generate_generator(
                 generator_type=getattr(args, "generator", "copula"),
                 epochs=getattr(args, "epochs", None),
                 verbose=not getattr(args, "quiet", False),
+                seed=args.seed,
             )
         else:
             from .helpers import _load_generator
@@ -113,6 +118,9 @@ def _fit_generate_generator(
             gen_kwargs: dict[str, Any] = {"verbose": not getattr(args, "quiet", False)}
             if getattr(args, "epochs", None) is not None:
                 gen_kwargs["epochs"] = args.epochs
+            if args.generator == "tabddpm":
+                # Trains in a subprocess; pass the seed explicitly.
+                gen_kwargs["seed"] = args.seed
             gen, seed_df, gen_type = _load_generator(
                 dataset_id,
                 args.generator,
@@ -140,7 +148,7 @@ def _compute_generate_report(
     hif_hubs: int = 5,
     hif_depth: int = 12,
     rule_params: dict | None = None,
-    hif_mode: dict | None = None,
+    hif_options: dict | None = None,
     verbose: bool = False,
     target_col: str | None = None,
     run_privacy: bool = False,
@@ -169,7 +177,7 @@ def _compute_generate_report(
             rule_max_rules=rp.get("rule_max_rules", 25),
             rule_min_lift=rp.get("rule_min_lift", 1.0),
             rule_max_antecedents=rp.get("rule_max_antecedents", 2),
-            **(hif_mode or {}),
+            **(hif_options or {}),
         )
     except Exception as fe:
         warn(f"Fidelity report skipped: {fe}")
@@ -276,9 +284,7 @@ def _print_generate_logical(report):
     print(
         f"    {_c('Rule violation rate    ', C.GRAY):<28}{lg.get('rule_violation_rate_pct', '—')}%  ({lg.get('num_rule_violations', '—')} violations / {lg.get('num_rules_mined', '—')} rules mined)"
     )
-    print(
-        f"    {_c('Noise floor threshold  ', C.GRAY):<28}{lg.get('violation_threshold', '—')}"
-    )
+    print(f"    {_c('Calibrated FRR target  ', C.GRAY):<28}{lg.get('target_frr', '—')}")
 
 
 def _print_generate_joint(report):
@@ -375,11 +381,11 @@ def _save_generated_output(syn, output_path: str):
 
 
 def cmd_generate(args):
-    from .helpers import _hif_mode_from_args
+    from .helpers import _hif_options_from_args
 
     set_seed(args.seed)
     try:
-        hif_mode = _hif_mode_from_args(args)
+        hif_options = _hif_options_from_args(args)
     except ValueError as e:
         err(str(e))
         sys.exit(1)
@@ -404,7 +410,7 @@ def cmd_generate(args):
         target_col=getattr(args, "target", None),
         verbose=getattr(args, "verbose", False),
         run_privacy=getattr(args, "privacy", False),
-        hif_mode=hif_mode,
+        hif_options=hif_options,
     )
     _print_generate_report(report)
 
