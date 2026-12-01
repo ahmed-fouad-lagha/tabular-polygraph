@@ -33,7 +33,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, generate, load_real
+from _exp_utils import audit_hif, full_cohort, generate
 
 TOLERANCE = 1e-3
 
@@ -98,7 +98,7 @@ def run_experiment(n_seeds: int, output_dir: Path):
         for gen in GENERATORS:
             for seed_i in range(n_seeds):
                 seed = 42 + seed_i
-                real = load_real(ds_id, n=spec["n"], seed=seed).reset_index(drop=True)
+                real = full_cohort(ds_id, spec["n"], seed)
                 syn = generate(real, spec["n"], seed, gen)
                 syn = syn[cols].reset_index(drop=True)
 

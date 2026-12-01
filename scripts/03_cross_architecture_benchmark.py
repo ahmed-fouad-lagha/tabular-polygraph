@@ -27,20 +27,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import (
+    BENCHMARKS,
     aggregate_metrics,
     audit_hif,
+    full_cohort,
     generate,
-    load_real,
     utility_metrics,
 )
 
-DATASETS = [
-    ("adult", "income", "classification"),
-    ("credit", "default_payment", "classification"),
-    ("census_acs", "household_income", "classification"),
-    ("online_purchases", "item_total", "regression"),
-    ("supermarket_sales", "total", "regression"),
-]
+DATASETS = BENCHMARKS
 
 
 def _run_cell(
@@ -48,7 +43,7 @@ def _run_cell(
 ) -> dict:
     """Score a single dataset-generator-seed cell (picklable for the pool)."""
     try:
-        real = load_real(ds_id, n=n_rows, seed=seed).reset_index(drop=True)
+        real = full_cohort(ds_id, n_rows, seed)
     except Exception as e:
         return {
             "dataset": ds_id,

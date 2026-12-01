@@ -28,8 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _exp_utils import (
     audit_hif,
     generate,
-    load_real,
-    split_real_for_utility,
+    utility_cohort,
     utility_metrics_on_holdout,
 )
 
@@ -118,17 +117,12 @@ def run_experiment(
         if seed in completed_seeds:
             print(f"seed={seed} already checkpointed; skipping", flush=True)
             continue
-        real = load_real(dataset_id, n=n_rows, seed=seed).reset_index(drop=True)
-        if target not in real.columns:
-            raise ValueError(
-                f"Target '{target}' is not present in dataset '{dataset_id}'"
-            )
-
-        train_real, test_real = split_real_for_utility(real, target, seed, test_size)
-
-        # Keep the synthetic cohort size equal to the sampled real cohort.  This
-        # is 2,000 for capped benchmarks and the full size for smaller tables.
-        synthetic = generate(train_real, len(real), seed, generator_type)
+        # Split before any fitting; the synthetic cohort has the size of the
+        # full real sample (2,000 for capped benchmarks, else the table size).
+        train_real, test_real, n_synthetic = utility_cohort(
+            dataset_id, target, n_rows, seed, test_size
+        )
+        synthetic = generate(train_real, n_synthetic, seed, generator_type)
         columns = train_real.columns.intersection(synthetic.columns).tolist()
         synthetic = synthetic[columns].copy()
         if target not in synthetic.columns:
@@ -156,7 +150,7 @@ def run_experiment(
                 "generator": generator_type,
                 "seed": seed,
                 "requested_n_rows": n_rows,
-                "n_real_total": len(real),
+                "n_real_total": n_synthetic,
                 "n_real_train": len(train_real),
                 "n_real_test": len(test_real),
                 "n_synthetic": len(synthetic),

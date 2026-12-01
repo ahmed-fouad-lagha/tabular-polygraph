@@ -22,8 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # ruff: noqa: E402
 from _exp_utils import (
     generate,
-    load_real,
-    split_real_for_utility,
+    utility_cohort,
     utility_metrics_on_holdout,
 )
 
@@ -80,9 +79,10 @@ def run(n_seeds: int, output_dir: Path) -> tuple[Path, Path]:
             if (generator, seed) in completed:
                 print(f"{generator} seed={seed} already checkpointed", flush=True)
                 continue
-            real = load_real("census_acs", n=2000, seed=seed)
-            train, test = split_real_for_utility(real, "household_income", seed)
-            synthetic = generate(train, len(real), seed, generator)
+            train, test, n_synthetic = utility_cohort(
+                "census_acs", "household_income", 2000, seed
+            )
+            synthetic = generate(train, n_synthetic, seed, generator)
             synthetic = synthetic[
                 train.columns.intersection(synthetic.columns).tolist()
             ]

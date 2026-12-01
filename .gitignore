@@ -64,3 +64,4 @@ manuscript/
 comments.md
 data/synthetic_cache/
 .venv-tabddpm/
+data/kaggle_tabddpm/
