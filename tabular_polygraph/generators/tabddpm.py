@@ -47,6 +47,10 @@ class TabDDPMGenerator(BaseGenerator):
     python
         Interpreter of the TabDDPM environment; defaults to
         ``$TP_TABDDPM_PYTHON``.
+    timeout
+        Seconds allowed per runner call (fit or sample); ``None`` = no limit.
+        synthcity's strict sampling rejects out-of-range rows and resamples
+        (up to 500 full diffusion passes), which can otherwise run for hours.
     """
 
     def _init(
@@ -56,6 +60,7 @@ class TabDDPMGenerator(BaseGenerator):
         encoder: str = "quantile",
         python: str | os.PathLike | None = None,
         seed: int = 0,
+        timeout: float | None = None,
         **kwargs: Any,
     ) -> None:
         self._epochs = epochs
@@ -63,6 +68,7 @@ class TabDDPMGenerator(BaseGenerator):
         self._encoder = encoder
         self._python = python
         self._seed = seed
+        self._timeout = timeout
         self._workdir = Path(tempfile.mkdtemp(prefix="tp_tabddpm_"))
         weakref.finalize(self, shutil.rmtree, self._workdir, ignore_errors=True)
         self._model_path = self._workdir / "model.pkl"
@@ -80,12 +86,18 @@ class TabDDPMGenerator(BaseGenerator):
         return str(python)
 
     def _run(self, *args: str) -> str:
-        proc = subprocess.run(
-            [self._interpreter(), str(_RUNNER), *args],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                [self._interpreter(), str(_RUNNER), *args],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=self._timeout,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError(
+                f"TabDDPM runner '{args[0]}' exceeded {self._timeout}s"
+            ) from exc
         if proc.returncode != 0:
             raise RuntimeError(f"TabDDPM runner failed:\n{proc.stderr[-3000:]}")
         return proc.stdout
