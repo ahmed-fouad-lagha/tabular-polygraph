@@ -29,7 +29,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import aggregate_metrics, audit_hif, load_real
+from _exp_utils import aggregate_metrics, audit_hif, full_cohort
 
 TOLERANCE = 1e-3
 
@@ -88,7 +88,7 @@ def run_experiment(n_seeds: int, output_dir: Path):
         for seed_i in range(n_seeds):
             seed = 42 + seed_i
             print(f"  Seed {seed} ({seed_i + 1}/{n_seeds})")
-            real = load_real(ds_id, n=spec["n"], seed=seed).reset_index(drop=True)
+            real = full_cohort(ds_id, spec["n"], seed)
             syn_full = generate_sdv_gaussian(real)
 
             agg = aggregate_metrics(real, syn_full, seed)

@@ -43,12 +43,25 @@ GENERATORS = {
     "tabddpm": TabDDPMGenerator,
 }
 # Neural generators take an ``epochs`` budget (for TabDDPM: synthcity n_iter).
+# Benchmark datasets with their downstream target and task.
+BENCHMARKS: list[tuple[str, str, str]] = [
+    ("adult", "income", "classification"),
+    ("credit", "default_payment", "classification"),
+    ("census_acs", "household_income", "classification"),
+    ("online_purchases", "item_total", "regression"),
+    ("supermarket_sales", "total", "regression"),
+]
 NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
-TABDDPM_DEFAULT_ITERS = 1000  # synthcity TabDDPM default n_iter
 # Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.
+# TabDDPM keeps synthcity's defaults (quantile encoder, batch 1024, MLP).
 GENERATOR_SETTINGS: dict[str, dict] = {
     "tabddpm": {"batch_size": 1024, "encoder": "quantile"},
 }
+# TabDDPM budget in gradient steps.  synthcity's ``n_iter`` counts epochs, so
+# its default (1000) is only ~2,000 steps on a 2,000-row table: the noise
+# predictor is undertrained and reverse diffusion diverges (values explode and
+# are clipped to the column min/max).  ~10k steps is stable (see CHANGELOG).
+TABDDPM_TRAIN_STEPS = 10_000
 
 # The experiments use the repository-local TabDDPM environment unless the
 # caller points TP_TABDDPM_PYTHON elsewhere (see scripts/setup_tabddpm_env.sh).
@@ -99,13 +112,37 @@ def load_real(dataset_id: str, n: int = 2000, seed: int = 42) -> pd.DataFrame:
     return real.reset_index(drop=True)
 
 
-def generator_epochs(generator: str, epochs: int | None = None) -> int | None:
+def tabddpm_epochs(n_train: int, steps: int = TABDDPM_TRAIN_STEPS) -> int:
+    """synthcity epochs (``n_iter``) giving at least ``steps`` gradient steps."""
+    batch = GENERATOR_SETTINGS["tabddpm"]["batch_size"]
+    batches_per_epoch = max(1, -(-n_train // batch))
+    return -(-steps // batches_per_epoch)
+
+
+def generator_epochs(
+    generator: str, n_train: int, epochs: int | None = None
+) -> int | None:
     """Training budget used for ``generator`` (None for non-neural ones)."""
     if generator not in NEURAL_GENERATORS:
         return None
     if epochs is not None:
         return epochs
-    return TABDDPM_DEFAULT_ITERS if generator == "tabddpm" else DEFAULT_GENERATOR_EPOCHS
+    if generator == "tabddpm":
+        return tabddpm_epochs(n_train)
+    return DEFAULT_GENERATOR_EPOCHS
+
+
+def cohort_cache_path(
+    real: pd.DataFrame,
+    n: int,
+    seed: int,
+    generator: str,
+    epochs: int | None = None,
+) -> Path:
+    """Cache file of the cohort ``generate(real, n, seed, generator, epochs)``."""
+    return _cache_path(
+        real, n, seed, generator, generator_epochs(generator, len(real), epochs)
+    )
 
 
 def _cache_path(real: pd.DataFrame, n: int, seed: int, generator: str, epochs):
@@ -131,13 +168,13 @@ def generate(
     Seeds the global RNG *before fitting* so stochastic generators train
     deterministically for a given ``seed``.  Neural generators use
     ``generator_epochs`` (CTGAN/TVAE: ``DEFAULT_GENERATOR_EPOCHS``; TabDDPM:
-    ``TABDDPM_DEFAULT_ITERS``) unless ``epochs`` is given.  Results are cached
+    ``TABDDPM_TRAIN_STEPS`` gradient steps) unless ``epochs`` is given.  Results are cached
     on disk (see ``SYNTH_CACHE_DIR``) together with the training-loss trace.
     """
     from tabular_polygraph._utils import set_seed
 
     cls = GENERATORS[generator]
-    effective_epochs = generator_epochs(generator, epochs)
+    effective_epochs = generator_epochs(generator, len(real), epochs)
     cache_path = _cache_path(real, n, seed, generator, effective_epochs)
     # Seed first so global RNG state after this call is the same on cache hits
     # and misses.
@@ -549,6 +586,23 @@ def utility_metrics_on_holdout(
         ),
         "accuracy": float(accuracy_score(y_test.loc[valid_test], predictions)),
     }
+
+
+def full_cohort(dataset_id: str, n_rows: int, seed: int) -> pd.DataFrame:
+    """Real training frame of the full-cohort protocol (scripts 03, 09, 17)."""
+    return load_real(dataset_id, n=n_rows, seed=seed).reset_index(drop=True)
+
+
+def utility_cohort(
+    dataset_id: str, target: str, n_rows: int, seed: int, test_size: float = 0.30
+) -> tuple[pd.DataFrame, pd.DataFrame, int]:
+    """Leakage-free protocol (scripts 19-22): (train, test, synthetic size).
+
+    The synthetic cohort has the size of the full real sample.
+    """
+    real = full_cohort(dataset_id, n_rows, seed)
+    train, test = split_real_for_utility(real, target, seed, test_size)
+    return train, test, len(real)
 
 
 def split_real_for_utility(

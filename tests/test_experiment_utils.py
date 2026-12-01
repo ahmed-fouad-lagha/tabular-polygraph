@@ -87,7 +87,11 @@ def test_utility_metrics_on_holdout_rejects_missing_target() -> None:
     assert np.isnan(result["accuracy"])
 
 
-def test_leakage_free_runner_never_passes_test_rows_to_fitters(tmp_path) -> None:
+def test_leakage_free_runner_never_passes_test_rows_to_fitters(
+    tmp_path, monkeypatch
+) -> None:
+    import _exp_utils
+
     runner = _load_leakage_free_runner()
     real = pd.DataFrame(
         {
@@ -136,7 +140,7 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(tmp_path) -> None
         assert seed == 42
         return {"f1": 0.5, "accuracy": 0.5}
 
-    runner.load_real = fake_load_real
+    monkeypatch.setattr(_exp_utils, "load_real", fake_load_real)
     runner.generate = fake_generate
     runner.audit_hif = fake_audit
     runner.utility_metrics_on_holdout = fake_utility
@@ -192,3 +196,15 @@ def test_atomic_write_leaves_no_temp_on_failure(tmp_path) -> None:
     with pytest.raises(OSError):
         _exp_utils._atomic_write(tmp_path / "x.parquet", boom)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_tabddpm_budget_is_counted_in_gradient_steps() -> None:
+    import _exp_utils
+
+    # 2,000 rows at batch 1024 -> 2 batches per epoch.
+    assert _exp_utils.tabddpm_epochs(2000, steps=10_000) == 5_000
+    assert _exp_utils.tabddpm_epochs(664, steps=10_000) == 10_000
+    assert _exp_utils.generator_epochs("tabddpm", 2000) == _exp_utils.tabddpm_epochs(
+        2000
+    )
+    assert _exp_utils.generator_epochs("gaussian", 2000) is None

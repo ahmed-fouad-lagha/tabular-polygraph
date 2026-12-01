@@ -129,3 +129,37 @@ def test_cli_passes_seed_to_tabddpm(monkeypatch, tmp_path):
     )
     assert captured["generator_type"] == "tabddpm"
     assert captured["seed"] == 123
+
+
+def test_fit_args_carry_full_configuration():
+    gen = TabDDPMGenerator(
+        epochs=9,
+        batch_size=64,
+        encoder="robust",
+        lr=1e-3,
+        hidden_layers=4,
+        hidden_units=1024,
+        seed=7,
+    )
+    args = gen.fit_args()
+    opts = dict(zip(args[::2], args[1::2], strict=True))
+    assert opts == {
+        "--seed": "7",
+        "--n-iter": "9",
+        "--batch-size": "64",
+        "--encoder": "robust",
+        "--lr": "0.001",
+        "--hidden-layers": "4",
+        "--hidden-units": "1024",
+    }
+
+
+def test_restore_schema_matches_training_columns_and_dtypes():
+    real = _data(30)
+    gen = TabDDPMGenerator()
+    gen._record_schema(real)
+    raw = real[["cat", "income", "age"]].copy()  # runner may reorder columns
+    raw["age"] = raw["age"].astype(float) + 0.3
+    out = gen.restore_schema(raw)
+    assert list(out.columns) == list(real.columns)
+    assert out["age"].dtype == real["age"].dtype

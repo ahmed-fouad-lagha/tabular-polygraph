@@ -25,8 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # ruff: noqa: E402
 from _exp_utils import (
     generate,
-    load_real,
-    split_real_for_utility,
+    utility_cohort,
     utility_metrics_on_holdout,
 )
 from tabular_polygraph._config import HIFConfig
@@ -125,11 +124,10 @@ def run(
                     flush=True,
                 )
                 continue
-            real = load_real(dataset, n=n_rows, seed=seed).reset_index(drop=True)
-            train_real, test_real = split_real_for_utility(
-                real, target, seed, test_size
+            train_real, test_real, n_synthetic = utility_cohort(
+                dataset, target, n_rows, seed, test_size
             )
-            synthetic = generate(train_real, len(real), seed, generator)
+            synthetic = generate(train_real, n_synthetic, seed, generator)
             synthetic = synthetic[
                 train_real.columns.intersection(synthetic.columns)
             ].copy()
@@ -156,7 +154,7 @@ def run(
                     "target": target,
                     "seed": seed,
                     "arm": arm,
-                    "n_real_total": len(real),
+                    "n_real_total": n_synthetic,
                     "n_real_train": len(train_real),
                     "n_real_test": len(test_real),
                     "n_synthetic": len(synthetic),

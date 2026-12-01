@@ -44,6 +44,9 @@ class TabDDPMGenerator(BaseGenerator):
     encoder
         Continuous-feature encoder: ``quantile`` (synthcity default),
         ``minmax``, ``robust`` or ``standard``.
+    lr, hidden_layers, hidden_units
+        Optimiser learning rate and denoising-MLP size (synthcity defaults:
+        0.002, 3 layers of 256 units).
     python
         Interpreter of the TabDDPM environment; defaults to
         ``$TP_TABDDPM_PYTHON``.
@@ -54,6 +57,9 @@ class TabDDPMGenerator(BaseGenerator):
         epochs: int = 1000,
         batch_size: int = 1024,
         encoder: str = "quantile",
+        lr: float = 0.002,
+        hidden_layers: int = 3,
+        hidden_units: int = 256,
         python: str | os.PathLike | None = None,
         seed: int = 0,
         **kwargs: Any,
@@ -61,6 +67,9 @@ class TabDDPMGenerator(BaseGenerator):
         self._epochs = epochs
         self._batch_size = batch_size
         self._encoder = encoder
+        self._lr = lr
+        self._hidden_layers = hidden_layers
+        self._hidden_units = hidden_units
         self._python = python
         self._seed = seed
         self._workdir = Path(tempfile.mkdtemp(prefix="tp_tabddpm_"))
@@ -90,14 +99,9 @@ class TabDDPMGenerator(BaseGenerator):
             raise RuntimeError(f"TabDDPM runner failed:\n{proc.stderr[-3000:]}")
         return proc.stdout
 
-    def fit(self, data: pd.DataFrame) -> TabDDPMGenerator:
-        self._record_schema(data)
-        data_path = self._workdir / "train.parquet"
-        data[self._columns].reset_index(drop=True).to_parquet(data_path, index=False)
-        out = self._run(
-            "fit",
-            str(data_path),
-            str(self._model_path),
+    def fit_args(self) -> list[str]:
+        """Runner ``fit`` options for this configuration (also used remotely)."""
+        return [
             "--seed",
             str(self._seed),
             "--n-iter",
@@ -106,7 +110,19 @@ class TabDDPMGenerator(BaseGenerator):
             str(self._batch_size),
             "--encoder",
             self._encoder,
-        )
+            "--lr",
+            str(self._lr),
+            "--hidden-layers",
+            str(self._hidden_layers),
+            "--hidden-units",
+            str(self._hidden_units),
+        ]
+
+    def fit(self, data: pd.DataFrame) -> TabDDPMGenerator:
+        self._record_schema(data)
+        data_path = self._workdir / "train.parquet"
+        data[self._columns].reset_index(drop=True).to_parquet(data_path, index=False)
+        out = self._run("fit", str(data_path), str(self._model_path), *self.fit_args())
         self.fit_seconds = json.loads(out.strip().splitlines()[-1])["fit_seconds"]
         self._fitted = True
         return self
@@ -128,12 +144,22 @@ class TabDDPMGenerator(BaseGenerator):
             "--seed",
             str(self._seed if seed is None else seed),
         )
-        df = pd.read_parquet(out_path)[self._columns]
+        df = pd.read_parquet(out_path)
         loss_path = Path(f"{out_path}.loss.csv")
         if loss_path.exists():
             self.loss_values = pd.read_csv(loss_path)
         if filters:
             df = self._apply_filters(df, filters).head(n)
+        return self.restore_schema(df)
+
+    def restore_schema(self, raw: pd.DataFrame) -> pd.DataFrame:
+        """Runner output -> training column order and dtypes.
+
+        Public so that samples produced by the runner elsewhere (e.g. on a
+        remote GPU) are post-processed exactly like local ones; requires the
+        training schema (``fit`` or ``_record_schema``).
+        """
+        df = raw[self._columns].copy()
         for col, dtype in self._dtypes.items():
             if pd.api.types.is_object_dtype(dtype) or pd.api.types.is_string_dtype(
                 dtype

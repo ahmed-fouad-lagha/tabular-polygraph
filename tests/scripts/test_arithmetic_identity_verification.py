@@ -92,7 +92,7 @@ def test_identities_detect_violations(supermarket_real, online_real):
 def test_real_data_satisfies_identities():
     for ds_id, spec in module.DATASET_IDENTITIES.items():
         try:
-            real = module.load_real(ds_id, n=spec["n"])
+            real = module.full_cohort(ds_id, spec["n"], seed=42)
         except ValueError as exc:  # dataset not cached
             pytest.skip(str(exc))
         err = spec["error"](real[spec["cols"]])

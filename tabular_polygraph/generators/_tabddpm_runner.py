@@ -8,7 +8,8 @@ It must therefore import nothing from ``tabular_polygraph``.
 Commands::
 
     python _tabddpm_runner.py fit    DATA.parquet MODEL.pkl --seed 0 --n-iter 1000 \
-        --batch-size 1024 --encoder quantile
+        --batch-size 1024 --encoder quantile [--lr 0.002] \
+        [--hidden-layers 3 --hidden-units 256]
     python _tabddpm_runner.py sample MODEL.pkl OUT.parquet --n 2000 --seed 0
 
 ``fit`` prints one JSON line with the fit time; ``sample`` writes the rows and
@@ -49,6 +50,12 @@ def _fit(args: argparse.Namespace) -> None:
         "ddpm",
         n_iter=args.n_iter,
         batch_size=args.batch_size,
+        lr=args.lr,
+        model_params=dict(
+            n_layers_hidden=args.hidden_layers,
+            n_units_hidden=args.hidden_units,
+            dropout=0.0,
+        ),
         continuous_encoder=args.encoder,
         random_state=args.seed,
         workspace=Path(tempfile.mkdtemp(prefix="tabddpm_ws_")),
@@ -90,6 +97,10 @@ def main() -> None:
     f.add_argument("--n-iter", type=int, default=1000)
     f.add_argument("--batch-size", type=int, default=1024)
     f.add_argument("--encoder", default="quantile")
+    # synthcity TabDDPM defaults
+    f.add_argument("--lr", type=float, default=0.002)
+    f.add_argument("--hidden-layers", type=int, default=3)
+    f.add_argument("--hidden-units", type=int, default=256)
     f.set_defaults(func=_fit)
 
     s = sub.add_parser("sample")
