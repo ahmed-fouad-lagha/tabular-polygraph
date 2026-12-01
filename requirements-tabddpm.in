@@ -1,0 +1,9 @@
+# Direct requirements of the isolated TabDDPM environment.
+# Resolve with:  scripts/setup_tabddpm_env.sh --lock
+synthcity==0.2.12
+torch==2.2.2
+# opacus >= 1.5 uses torch.nn.RMSNorm (torch >= 2.4); synthcity only needs >= 1.3
+opacus==1.4.1
+# synthcity needs numpy < 2; newer pyarrow wheels require numpy >= 2
+numpy<2
+pyarrow<17

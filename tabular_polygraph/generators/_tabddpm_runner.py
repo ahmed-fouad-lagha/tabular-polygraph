@@ -51,11 +51,11 @@ def _fit(args: argparse.Namespace) -> None:
         n_iter=args.n_iter,
         batch_size=args.batch_size,
         lr=args.lr,
-        model_params=dict(
-            n_layers_hidden=args.hidden_layers,
-            n_units_hidden=args.hidden_units,
-            dropout=0.0,
-        ),
+        model_params={
+            "n_layers_hidden": args.hidden_layers,
+            "n_units_hidden": args.hidden_units,
+            "dropout": 0.0,
+        },
         continuous_encoder=args.encoder,
         random_state=args.seed,
         workspace=Path(tempfile.mkdtemp(prefix="tabddpm_ws_")),
