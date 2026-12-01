@@ -85,6 +85,15 @@ def test_runner_failure_surfaces_stderr(tmp_path):
         gen.fit(_data())
 
 
+def test_runner_timeout_raises_clear_error(tmp_path):
+    slow = tmp_path / "python"
+    slow.write_text(f"#!{sys.executable}\nimport time\ntime.sleep(5)\n")
+    slow.chmod(0o755)
+    gen = TabDDPMGenerator(python=slow, timeout=0.5)
+    with pytest.raises(RuntimeError, match="exceeded 0.5s"):
+        gen.fit(_data())
+
+
 @pytest.mark.slow
 @pytest.mark.skipif(
     not os.environ.get(TABDDPM_PYTHON_ENV)
