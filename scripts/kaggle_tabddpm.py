@@ -207,7 +207,7 @@ def _write_bundle(bundle: Path, jobs: list[dict]) -> None:
     shutil.copy(
         ROOT / "tabular_polygraph" / "generators" / "_tabddpm_runner.py", data_dir
     )
-    shutil.copy(ROOT / "requirements-tabddpm.lock", data_dir)
+    shutil.copy(ROOT / "requirements-tabddpm-gpu.lock", data_dir)
 
     user = _username()
     (data_dir / "dataset-metadata.json").write_text(

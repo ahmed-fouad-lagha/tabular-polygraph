@@ -1,8 +1,9 @@
 """Kaggle GPU job: train TabDDPM cohorts prepared by ``scripts/kaggle_tabddpm.py``.
 
 Runs as a private Kaggle script kernel with GPU and internet enabled.  It
-recreates the locked TabDDPM environment (``requirements-tabddpm.lock``, with
-the CUDA build of the same torch version) in a virtual environment and calls
+installs the locked TabDDPM environment (``requirements-tabddpm-gpu.lock``,
+resolved from the same requirements as the local CPU lock, with CUDA torch)
+into a virtual environment and calls
 the package's own ``_tabddpm_runner.py`` for every job, i.e. the same code
 path as local runs.  Results are written to ``/kaggle/working/out``.
 
@@ -20,6 +21,7 @@ from pathlib import Path
 VENV = Path("/tmp/tabddpm-venv")
 OUT = Path("/kaggle/working/out")
 TORCH_CUDA_INDEX = "https://download.pytorch.org/whl/cu121"
+LOCK = "requirements-tabddpm-gpu.lock"
 
 
 def sh(*cmd: str) -> str:
@@ -39,23 +41,16 @@ def find_bundle() -> Path:
 
 
 def build_env(bundle: Path) -> Path:
-    lock = (bundle / "requirements-tabddpm.lock").read_text().splitlines()
-    gpu_lock = Path("/tmp/requirements-gpu.lock")
-    # Same pinned versions; only the torch wheel switches from +cpu to CUDA.
-    gpu_lock.write_text(
-        "\n".join(line.split("+cpu")[0] for line in lock if line.strip()) + "\n"
-    )
     sh(sys.executable, "-m", "pip", "install", "-q", "uv")
     sh("uv", "venv", "-q", "-p", "3.11", str(VENV))
     sh(
         "uv",
         "pip",
-        "install",
+        "sync",
         "-q",
         "--python",
         str(VENV / "bin" / "python"),
-        "-r",
-        str(gpu_lock),
+        str(bundle / LOCK),
         "--extra-index-url",
         TORCH_CUDA_INDEX,
         "--index-strategy",
