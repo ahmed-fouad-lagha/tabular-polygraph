@@ -46,13 +46,9 @@ GENERATORS = {
 NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
 TABDDPM_DEFAULT_ITERS = 1000  # synthcity TabDDPM default n_iter
 # Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.
-# TabDDPM uses synthcity's stock settings (quantile encoder, batch 1024, strict
-# sampling, which clips to and filters by the real data's range).
 GENERATOR_SETTINGS: dict[str, dict] = {
     "tabddpm": {"batch_size": 1024, "encoder": "quantile"},
 }
-# Safety limit per TabDDPM runner call; does not affect results (not cached).
-TABDDPM_TIMEOUT_S = 1800
 
 # The experiments use the repository-local TabDDPM environment unless the
 # caller points TP_TABDDPM_PYTHON elsewhere (see scripts/setup_tabddpm_env.sh).
@@ -154,7 +150,6 @@ def generate(
         kwargs["epochs"] = effective_epochs
     if generator == "tabddpm":
         kwargs["seed"] = seed
-        kwargs["timeout"] = TABDDPM_TIMEOUT_S
     gen = cls(**kwargs)
     gen.fit(real)
     syn = gen.generate(n, seed=seed)
