@@ -174,7 +174,9 @@
   sample is split before the generator, HIF or any filter is fitted).  Script
   19 gains the rules-only filter arm (rules mined on the training split) and
   a per-filter paired summary; script 04, its overlapping-cohort predecessor,
-  is removed.
+  is removed.  The leakage-free target sweep (script 20) now covers Census
+  ACS and Credit and reads hub membership from the fitted auditor; script 13,
+  its overlapping-cohort predecessor with hard-coded v1 hub lists, is removed.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version
