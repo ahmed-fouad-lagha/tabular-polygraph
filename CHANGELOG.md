@@ -168,6 +168,13 @@
 - TabDDPM joins the arithmetic-identity check (script 09); its frames are
   the benchmark frames, so it reuses the benchmark cohorts.  The benchmark
   (script 03) runs on the same seeds as the other paired-utility experiments.
+- Baselines live in `scripts/_baselines/` behind one interface (`Detector`:
+  `fit` on real rows, `score` with higher = more anomalous, optional
+  per-column `attribute`).  `CalibratedDetector` sets every baseline's flag
+  threshold by split-conformal calibration on held-out real rows, with the
+  functions HIF uses, so all detectors flag at the same false-rejection rate
+  on genuine data.  Isolation Forest, LOF and the Gaussian mixture are the
+  first detectors on it.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
