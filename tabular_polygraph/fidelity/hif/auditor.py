@@ -187,7 +187,6 @@ class HIFAuditor:
             max_rules=cfg.rules.max_rules,
             min_lift=cfg.rules.min_lift,
             max_antecedents=cfg.rules.max_antecedents,
-            random_state=cfg.random_state,
             pre_binned=True,
         )
         # With no held-out rows the smoothed estimate equals the mining

@@ -26,6 +26,12 @@
   sentinel; label-based names could also collide.
 - NIC's categorical context is the categorical columns only; tables without
   categorical columns no longer predict a numeric column from its own bin.
+- Rule mining is exhaustive and deterministic: Apriori join + prune, with all
+  candidates counted via packed-bitset popcounts (previously a random sample of
+  candidates above 10,000, so the rule set depended on the seed).  Only rules
+  with a minimal antecedent are kept, so one inconsistency is not counted by
+  several nested rules.  `random_state` is no longer a mining parameter;
+  `RulesConfig.max_candidates`/`quantization_bins` (never read) are removed.
 - Binning labels depend only on the fitted edges (constant subsets of a column
   were previously relabelled `bin_0`).
 - `LSEConfig.cv_splits`, `high_cardinality_cap` and `confidence_floor` are now

@@ -271,7 +271,6 @@ def audit_hif(
 def rule_mask(
     real: pd.DataFrame,
     synthetic: pd.DataFrame,
-    seed: int = 42,
     min_confidence: float = 0.95,
     min_support: float = 0.005,
     max_rules: int = 25,
@@ -289,7 +288,6 @@ def rule_mask(
         max_rules=max_rules,
         min_lift=min_lift,
         max_antecedents=max_antecedents,
-        random_state=seed,
     )
     return result.get("row_violation_mask", np.zeros(len(synthetic)))
 

@@ -92,7 +92,7 @@ def run_threshold_sensitivity(
         syn = syn[real.columns.intersection(syn.columns).tolist()]
 
         util_full = utility_metrics(real, syn, target, seed)
-        rmask = rule_mask(real, syn, seed)
+        rmask = rule_mask(real, syn)
         util_rule = utility_metrics(real, syn[rmask < 0.5], target, seed)
 
         hif_result = audit_hif(real, syn, seed=seed)
