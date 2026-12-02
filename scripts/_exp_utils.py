@@ -9,7 +9,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import ks_2samp
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, f1_score
@@ -32,6 +31,7 @@ from tabular_polygraph.generators import (
     TVAEGenerator,
     VineCopulaGenerator,
 )
+from tabular_polygraph.generators.tabddpm import TABSYN_CONFIG
 
 GENERATORS = {
     "gaussian": GaussianCopulaGenerator,
@@ -73,41 +73,11 @@ IDENTITY_DATASETS: tuple[str, ...] = ("online_purchases", "supermarket_sales")
 # CTGAN and TVAE take an ``epochs`` budget; TabDDPM's budget is its
 # ``steps`` setting (gradient steps).
 EPOCH_GENERATORS = {"ctgan", "tvae"}
-# Fixed generator settings; part of the synthetic-cache key.
-# TabDDPM: 30k gradient steps as in the TabDDPM paper (synthcity's default of
-# 1000 epochs is only ~2,000 steps on a 2,000-row table: the noise predictor
-# is undertrained and reverse diffusion diverges), batch 1024, and the
-# denoising MLP sized as in the original TabDDPM configurations (4 x 1024).
-# lr chosen on Credit (2,000 rows, seed 42, 30k steps, Kaggle T4, synthcity
-# 0.2.12 implementation) among three candidates; share of continuous values
-# at the real min/max (real: 0.0945) / mean KS:
-#   synthcity default MLP (3 x 256, lr 2e-3): 0.1435 / 0.0495
-#   4 x 1024, lr 1e-3 (chosen):               0.0983 / 0.0419
-#   4 x 1024, lr 4.7e-4:                      0.1046 / 0.0431
-# (the last is the original TabDDPM's CatBoost-tuned config for UCI credit).
-# Script 24 re-runs the comparison with the same diagnostics (convergence_diagnostics).
-GENERATOR_SETTINGS: dict[str, dict] = {
-    "tabddpm": {
-        "steps": 30_000,
-        "batch_size": 1024,
-        "lr": 1e-3,
-        "weight_decay": 1e-4,
-        "num_timesteps": 1000,
-        "hidden_layers": 4,
-        "hidden_units": 1024,
-    },
-}
-
-# Candidate TabDDPM configurations (script 24): overrides on top of
-# GENERATOR_SETTINGS["tabddpm"].  Chosen by convergence diagnostics only,
-# never by HIF.  Weight decay 0 and T = 100 follow the original TabDDPM
-# implementation's tuned configurations for small datasets.
-TABDDPM_CANDIDATES: dict[str, dict] = {
-    "settings": {},
-    "wd0": {"weight_decay": 0.0},
-    "wd0_T100": {"weight_decay": 0.0, "num_timesteps": 100},
-    "wd0_lr3e-4": {"weight_decay": 0.0, "lr": 3e-4},
-}
+# Fixed generator settings; part of the synthetic-cache key.  TabDDPM runs
+# with the single configuration TabSyn (Zhang et al., ICLR 2024) uses on every
+# dataset (``TABSYN_CONFIG``); it is not tuned on our data.  Script 24 checks
+# that it converges.
+GENERATOR_SETTINGS: dict[str, dict] = {"tabddpm": dict(TABSYN_CONFIG)}
 
 # CTGAN/TVAE training budget (the CTGAN/SDV default).  Loss traces are written
 # next to the cached samples so convergence can be checked.
@@ -311,7 +281,8 @@ def generate(
             seed,
             n,
             cohort_recipe(generator, effective_epochs),
-            device="local",
+            device=getattr(gen, "fit_info", {}).get("device", "local"),
+            fit_seconds=getattr(gen, "fit_seconds", None),
         )
     return syn
 
@@ -687,37 +658,3 @@ def aggregate_metrics(
         value = coverage.get(key)
         out[key] = np.nan if value is None else value
     return out
-
-
-def convergence_diagnostics(real: pd.DataFrame, syn: pd.DataFrame) -> dict:
-    """Divergence check over continuous columns (> 20 distinct real values).
-
-    An undertrained TabDDPM diverges in reverse diffusion and its values are
-    clipped to the column min/max, so the share of synthetic values at the
-    real min/max rises well above the real share; mean KS rises with it.
-    """
-    num = [
-        c
-        for c in real.columns
-        if pd.api.types.is_numeric_dtype(real[c]) and real[c].nunique() > 20
-    ]
-    if not num:
-        return {"share_at_min_or_max": np.nan, "real_share": np.nan, "mean_ks": np.nan}
-
-    def at_bounds(frame: pd.DataFrame) -> float:
-        return float(
-            np.mean(
-                [
-                    ((frame[c] >= real[c].max()) | (frame[c] <= real[c].min())).mean()
-                    for c in num
-                ]
-            )
-        )
-
-    return {
-        "share_at_min_or_max": round(at_bounds(syn), 4),
-        "real_share": round(at_bounds(real), 4),
-        "mean_ks": round(
-            float(np.mean([ks_2samp(real[c], syn[c]).statistic for c in num])), 4
-        ),
-    }

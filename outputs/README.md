@@ -15,6 +15,7 @@ not tracked.
 | 18 representation drift | `representation_drift_raw.csv`, `_groups.csv`, `_summary.csv` |
 | 19-22 leakage-free utility | `leakage_free/` |
 | 23 rule calibration | `rule_calibration_raw.csv`, `_rules.csv`, `_summary.csv`, `_check.csv` |
+| 24 TabDDPM convergence check | `tabddpm_convergence.csv` |
 
 Scripts that checkpoint (03, 19-22) resume from the files they find here, so
 a file from another protocol must not be left in place.

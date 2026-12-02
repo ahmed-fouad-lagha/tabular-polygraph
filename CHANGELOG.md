@@ -146,11 +146,16 @@
   hif_target_frr=...)` and the `--hif-target-frr` CLI option.
 - New `TabDDPMGenerator` (Kotelnikov et al., 2023), available as
   `--generator tabddpm` with the `tabddpm` extra (torch only).  The model is
-  ported from synthcity 0.2.12 (Apache-2.0), reduced to the
-  configuration TabDDPM uses, and runs in process like CTGAN and TVAE.
-  `tests/generators/test_tabddpm_parity.py` checks the port against synthcity
-  with shared weights: every diffusion function to float tolerance, and the
-  seeded training loss and ancestral sample.  Data handling and training
+  reduced to the configuration TabDDPM uses and runs in process like CTGAN
+  and TVAE.  `tests/generators/test_tabddpm_parity.py` checks it against the
+  reference implementation, TabSyn's TabDDPM baseline (the authors' code
+  without label conditioning, commit cb5ac0f), with shared weights and an
+  MLP of unequal layer widths: every diffusion function to float tolerance,
+  and the seeded training loss and ancestral sample.  The defaults are
+  TabSyn's fixed TabDDPM configuration (`TABSYN_CONFIG`: 100,000 steps,
+  batch 4,096, lr 1.81e-3, weight decay 0, T = 1,000, MLP
+  1024-2048-2048-1024, embedding 1,024), used on every dataset and not tuned
+  on our data.  Data handling and training
   follow the original implementation (yandex-research/tab-ddpm): column
   types are declared (categorical = not numeric by dtype; synthcity alone
   treats any column with more than 10 values as continuous, so US states
@@ -273,10 +278,13 @@
   filter at the same retention, HIF's flag rate on synthetic rows, and its
   false-rejection rate on held-out genuine rows.  Gaps compare groups with
   at least 30 rows.
-- TabDDPM configuration study (script 24, new): each candidate
-  (`TABDDPM_CANDIDATES`, now in `_exp_utils` with `convergence_diagnostics`)
-  is trained on one seed's benchmark frames and scored by convergence
-  diagnostics only; runs on a local GPU when one is available.
+- TabDDPM convergence check (script 24, new): for each dataset, the
+  benchmark cohort of one seed (the cached cohort script 03 uses) is checked
+  for a settled training loss, marginal fit (share of continuous values at
+  the real min/max, KS, total variation) and copying (Gower distance to the
+  closest training row against the real rows' own nearest-neighbour
+  distance; exact copies).  Cohort metadata now records the fit time and
+  device.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided

@@ -1,6 +1,7 @@
 """TabDDPMGenerator: data handling, training loop, seeding and CLI wiring.
 
-Model numerics are checked against synthcity in test_tabddpm_parity.py.
+Model numerics are checked against the reference implementation (TabSyn's
+TabDDPM baseline) in test_tabddpm_parity.py.
 """
 
 import numpy as np
@@ -11,7 +12,7 @@ torch = pytest.importorskip("torch")
 
 from tabular_polygraph.generators import TabDDPMGenerator  # noqa: E402
 
-TINY = {"steps": 20, "num_timesteps": 10, "hidden_layers": 1, "hidden_units": 16}
+TINY = {"steps": 20, "num_timesteps": 10, "d_layers": (16,), "dim_t": 16}
 
 
 def _data(n=120):
@@ -74,6 +75,59 @@ def test_training_runs_the_step_budget_and_logs_losses():
     gen = TabDDPMGenerator(**{**TINY, "steps": 250}, batch_size=32).fit(_data())
     assert gen.loss_values["step"].tolist() == [100, 200]
     assert np.isfinite(gen.loss_values[["mloss", "gloss"]].to_numpy()).all()
+
+
+def test_defaults_are_the_tabsyn_configuration():
+    from tabular_polygraph.generators.tabddpm import TABSYN_CONFIG
+
+    gen = TabDDPMGenerator()
+    assert TABSYN_CONFIG == {
+        "steps": 100_000,
+        "batch_size": 4096,
+        "lr": 0.001809824563637657,
+        "weight_decay": 0.0,
+        "num_timesteps": 1000,
+        "d_layers": (1024, 2048, 2048, 1024),
+        "dim_t": 1024,
+    }
+    assert (gen._steps, gen._batch_size, gen._lr, gen._weight_decay) == (
+        100_000,
+        4096,
+        0.001809824563637657,
+        0.0,
+    )
+    assert (gen._num_timesteps, gen._d_layers, gen._dim_t) == (
+        1000,
+        (1024, 2048, 2048, 1024),
+        1024,
+    )
+
+
+def test_denoiser_has_the_requested_layer_widths():
+    gen = TabDDPMGenerator(**{**TINY, "steps": 1, "d_layers": (8, 12, 12, 8)})
+    gen.fit(_data())
+    widths = [
+        m.out_features
+        for m in gen._model.denoise_fn.model
+        if hasattr(m, "out_features")
+    ]
+    assert widths[:-1] == [8, 12, 12, 8]
+
+
+def test_batch_larger_than_the_table_is_the_whole_table(monkeypatch):
+    """As the reference's loader: batch 4096 on 120 rows -> one full batch per step."""
+    from tabular_polygraph.generators._tabddpm_model import GaussianMultinomialDiffusion
+
+    sizes = []
+    original = GaussianMultinomialDiffusion.mixed_loss
+
+    def record(self, x):
+        sizes.append(len(x))
+        return original(self, x)
+
+    monkeypatch.setattr(GaussianMultinomialDiffusion, "mixed_loss", record)
+    TabDDPMGenerator(**{**TINY, "steps": 3}, batch_size=4096).fit(_data())
+    assert sizes == [120, 120, 120]
 
 
 def test_learning_rate_decays_linearly_to_zero(monkeypatch):
