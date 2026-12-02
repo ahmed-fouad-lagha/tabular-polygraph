@@ -116,37 +116,101 @@ def test_cross_architecture_cell_is_leakage_free(monkeypatch):
     assert (row["n_real_train"], row["n_real_test"]) == (N_TRAIN, N_REAL - N_TRAIN)
 
 
-def test_ablation_is_leakage_free(monkeypatch, tmp_path):
-    rec = Recorder()
-    rec.install(
-        monkeypatch,
-        ablation,
-        ["utility_cohort", "generate", "audit_hif", "utility_metrics_on_holdout"],
-    )
-    ablation.run_ablation(
-        "census_acs", "household_income", N_REAL, 2, "ctgan", tmp_path
-    )
-    rec.assert_leakage_free(["generator", "auditor", "utility"])
-    raw = pd.read_csv(tmp_path / "ablation_census_acs_ctgan_raw.csv")
-    assert len(raw) == 2 * (1 + len(ablation.ABLATION_CONFIGS))  # + "No filtering"
+class FakeAuditor:
+    """HIF stand-in that logs its fitting rows and flags every other row."""
+
+    def __init__(self, rec, fail=False):
+        self.rec, self.fail = rec, fail
+
+    def fit(self, train, calibration_data=None):
+        if self.fail:
+            raise ValueError("auditor failed")
+        self.rec._log("auditor", train)
+        return self
+
+    def score(self, rows):
+        n = len(rows)
+        validity = np.ones(n)
+        validity[::2] = 0.0
+        return {
+            "row_validity": validity,
+            "calibration_validity": np.linspace(0.01, 1.0, 50),
+            "row_attribution": np.full(n, None, dtype=object),
+            "row_attribution_layer": np.full(n, None, dtype=object),
+        }
 
 
-def test_ablation_does_not_swallow_auditor_errors(monkeypatch, tmp_path):
+def test_ablation_utility_is_leakage_free(monkeypatch):
     rec = Recorder()
     rec.install(
         monkeypatch,
         ablation,
         ["utility_cohort", "generate", "utility_metrics_on_holdout"],
     )
+    monkeypatch.setattr(ablation, "auditor", lambda variant, seed: FakeAuditor(rec))
+    rows = ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
+    rec.assert_leakage_free(["generator", "auditor", "utility"])
+    assert [r["variant"] for r in rows] == list(ablation.VARIANTS)
+    assert all(r["retention"] == 0.5 for r in rows)
 
-    def broken_audit(*args, **kwargs):
-        raise ValueError("auditor failed")
 
-    monkeypatch.setattr(ablation, "audit_hif", broken_audit)
+def test_random_filter_matches_the_variants_retention(monkeypatch):
+    rec = Recorder()
+    rec.install(monkeypatch, ablation, ["utility_cohort", "generate"])
+    sizes = []
+
+    def utility(train, syn, test, target, seed):
+        sizes.append(len(syn))
+        return {"f1": 0.5}
+
+    monkeypatch.setattr(ablation, "utility_metrics_on_holdout", utility)
+    monkeypatch.setattr(ablation, "auditor", lambda variant, seed: FakeAuditor(rec))
+    monkeypatch.setattr(
+        ablation, "VARIANTS", {"Full (geometric)": ("full", "geometric")}
+    )
+    ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
+    # full cohort, train-on-real, the HIF-filtered cohort, then the random draws
+    assert (
+        sizes == [N_REAL, N_TRAIN, N_REAL // 2] + [N_REAL // 2] * ablation.RANDOM_DRAWS
+    )
+
+
+def test_ablation_does_not_swallow_auditor_errors(monkeypatch):
+    rec = Recorder()
+    rec.install(
+        monkeypatch,
+        ablation,
+        ["utility_cohort", "generate", "utility_metrics_on_holdout"],
+    )
+    monkeypatch.setattr(
+        ablation, "auditor", lambda variant, seed: FakeAuditor(rec, fail=True)
+    )
     with pytest.raises(ValueError, match="auditor failed"):
-        ablation.run_ablation(
-            "census_acs", "household_income", N_REAL, 1, "ctgan", tmp_path
-        )
+        ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
+
+
+def test_variants_cover_every_layer_subset_and_aggregator():
+    from tabular_polygraph._config import HIF_ABLATION_MODES, HIF_AGGREGATIONS
+
+    modes = {m for m, _ in ablation.VARIANTS.values()}
+    aggregations = {a for m, a in ablation.VARIANTS.values() if m == "full"}
+    assert modes == set(HIF_ABLATION_MODES)
+    assert aggregations == set(HIF_AGGREGATIONS)
+
+
+def test_ablation_detection_reports_every_variant_and_error(monkeypatch):
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=200)
+    real = pd.DataFrame({"x": x, "y": 2 * x, "g": np.where(x > 0, "a", "b")})
+    monkeypatch.setattr(ablation, "full_cohort", lambda ds, n, seed: real)
+    monkeypatch.setattr(
+        ablation, "auditor", lambda variant, seed: FakeAuditor(Recorder())
+    )
+    monkeypatch.setattr(Recorder, "_log", lambda self, key, frame: None)
+    rows = pd.DataFrame(ablation.detection_seed("toy", 200, 42, [0.2]))
+    assert len(rows) == len(ablation.VARIANTS) * len(ablation.ERROR_TYPES)
+    assert rows["genuine_frr"].eq(0.5).all()
+    assert rows["roc_auc"].notna().all()
 
 
 def test_threshold_sensitivity_is_leakage_free(monkeypatch, tmp_path):
