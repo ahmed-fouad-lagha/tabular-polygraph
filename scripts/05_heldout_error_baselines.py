@@ -47,75 +47,16 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _baselines import (
-    ALSODetector,
-    CalibratedDetector,
-    DataSuiteDetector,
-    FRaCDetector,
-    GMMDetector,
-    IsolationForestDetector,
-    LOFDetector,
-    LongRulesDetector,
-)
 from _detection import (
     CORRUPTIONS,
     ERROR_TYPES,
-    TARGET_FRR,
+    Methods,
     attribution_metrics,
     corrupt,
     detection_metrics,
-    hif_outputs,
     split_real,
 )
 from _exp_utils import N_SEEDS, full_cohort, generate
-from tabular_polygraph.fidelity.hif.auditor import HIFAuditor
-from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
-
-
-def baselines(dataset: str, seed: int) -> dict[str, object]:
-    return {
-        "IsolationForest": IsolationForestDetector(seed=seed),
-        "LOF": LOFDetector(),
-        "GMM": GMMDetector(seed=seed),
-        "FRaC": FRaCDetector(seed=seed),
-        "ALSO": ALSODetector(seed=seed),
-        "Data-SUITE (uncertainty)": DataSuiteDetector("uncertainty", seed=seed),
-        "Data-SUITE (inconsistency)": DataSuiteDetector("inconsistency", seed=seed),
-        "Long et al. rules": LongRulesDetector.for_dataset(dataset),
-    }
-
-
-class Methods:
-    """HIF and the baselines, fitted once per seed on the shared split."""
-
-    def __init__(
-        self, dataset: str, model: pd.DataFrame, cal: pd.DataFrame, seed: int
-    ) -> None:
-        self.hif = HIFAuditor(
-            build_hif_config(random_state=seed, target_frr=TARGET_FRR)
-        ).fit(model, calibration_data=cal)
-        self.detectors = {
-            name: CalibratedDetector(det).fit(model, cal)
-            for name, det in baselines(dataset, seed).items()
-        }
-
-    def names(self) -> list[str]:
-        return ["HIF", *self.detectors]
-
-    def run(self, rows: pd.DataFrame) -> dict[str, dict]:
-        """flags, scores (higher = more anomalous) and blamed column per row."""
-        out = {}
-        out["HIF"] = hif_outputs(self.hif.score(rows))
-        for name, det in self.detectors.items():
-            attribution = det.detector.attribute(rows)
-            out[name] = {
-                "flags": det.flags(rows, TARGET_FRR),
-                "scores": det.detector.score(rows),
-                "blamed": None
-                if attribution is None
-                else attribution.idxmax(axis=1).to_numpy(dtype=object),
-            }
-        return out
 
 
 def run_seed(dataset: str, n_rows: int, seed: int, levels: list[float]):
