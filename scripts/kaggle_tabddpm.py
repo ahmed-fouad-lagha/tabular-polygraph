@@ -13,9 +13,11 @@ Usage:
     python scripts/kaggle_tabddpm.py status
     python scripts/kaggle_tabddpm.py pull
 
-``probe`` instead prepares a convergence check of candidate TabDDPM
-configurations (``PROBE_VARIANTS``) on one cohort; ``pull`` then reports
-per-variant diagnostics instead of filling the cache.
+``pull`` also reports, per cohort, convergence diagnostics (share of values
+at the real min/max, mean KS) and writes them to ``<bundle>/diagnostics.csv``.
+A quick check of the configuration on a few datasets before a full batch is
+just a small ``prepare``, e.g. ``prepare --datasets adult --protocols full
+--seeds 1``; its cohorts are kept and reused by the full batch.
 
 Requires the Kaggle CLI with an API token (``kaggle config view``).
 """
@@ -49,7 +51,6 @@ from _exp_utils import (
     cohort_recipe,
     full_cohort,
     generator_epochs,
-    tabddpm_epochs,
     utility_cohort,
     write_cohort_metadata,
 )
@@ -59,24 +60,6 @@ DEFAULT_BUNDLE = ROOT / "data" / "kaggle_tabddpm"
 DATASET_SLUG = "tabular-polygraph-tabddpm-jobs"
 KERNEL_SLUG = "tabular-polygraph-tabddpm"
 PROTOCOLS = ("full", "utility")
-# Candidate configurations for ``probe`` (TabDDPMGenerator keyword arguments
-# and a gradient-step budget).  B/C follow the original TabDDPM paper's tuned
-# setup for the UCI credit "default" data (wide MLP, 30k steps).
-PROBE_VARIANTS: dict[str, dict] = {
-    "A_synthcity_net": {"steps": 30_000},
-    "B_wide_lr1e-3": {
-        "steps": 30_000,
-        "hidden_layers": 4,
-        "hidden_units": 1024,
-        "lr": 1e-3,
-    },
-    "C_wide_lr4.7e-4": {
-        "steps": 30_000,
-        "hidden_layers": 4,
-        "hidden_units": 1024,
-        "lr": 4.7e-4,
-    },
-}
 
 
 def _kaggle(*args: str) -> str:
@@ -178,40 +161,6 @@ def prepare(args: argparse.Namespace) -> None:
     print(f"Prepared {len(jobs)} TabDDPM job(s) in {bundle}")
 
 
-def probe(args: argparse.Namespace) -> None:
-    """Convergence check of PROBE_VARIANTS on one full cohort."""
-    bundle: Path = args.bundle
-    data_dir = _new_bundle(bundle)
-    dataset = args.dataset
-    train = full_cohort(dataset, args.rows, args.seed)
-    jobs = []
-    for name, spec in PROBE_VARIANTS.items():
-        spec = dict(spec)
-        steps = spec.pop("steps")
-        kwargs = {
-            **GENERATOR_SETTINGS["tabddpm"],
-            "epochs": tabddpm_epochs(len(train), steps),
-            **spec,
-        }
-        jobs.append(
-            _job(
-                f"probe_{name}",
-                f"probe_{name}.parquet",
-                train,
-                len(train),
-                args.seed,
-                data_dir,
-                protocol="probe",
-                dataset=dataset,
-                variant=name,
-                steps=steps,
-                generator_kwargs=kwargs,
-            )
-        )
-    _write_bundle(bundle, jobs)
-    print(f"Prepared {len(jobs)} probe job(s) on {dataset} in {bundle}")
-
-
 def _write_bundle(bundle: Path, jobs: list[dict]) -> None:
     data_dir = bundle / "dataset"
     (data_dir / "jobs.json").write_text(json.dumps(jobs, indent=1))
@@ -309,12 +258,10 @@ def pull(args: argparse.Namespace) -> None:
     timings = list(out_dir.rglob("timings.json"))
     if timings:
         shutil.copy(timings[0], args.bundle / "timings.json")
-    if jobs and jobs[0]["protocol"] == "probe":
-        _report_probe(jobs, data_dir, out_dir)
-        return
     SYNTH_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-    placed = 0
+    timing = {r["id"]: r for r in json.loads(timings[0].read_text())} if timings else {}
+    placed, diagnostics = 0, []
     for job in jobs:
         hits = list(out_dir.rglob(job["cache_name"]))
         if not hits:
@@ -344,7 +291,22 @@ def pull(args: argparse.Namespace) -> None:
                 lambda p, src=loss: shutil.copyfile(src, p),
             )
         placed += 1
+        diagnostics.append(
+            {
+                "dataset": job["dataset"],
+                "protocol": job["protocol"],
+                "seed": job["seed"],
+                **convergence_diagnostics(train, syn),
+                "fit_minutes": round(
+                    timing.get(job["id"], {}).get("fit_seconds", float("nan")) / 60, 1
+                ),
+            }
+        )
     print(f"Placed {placed}/{len(jobs)} cohort(s) in {SYNTH_CACHE_DIR}")
+    if diagnostics:
+        table = pd.DataFrame(diagnostics)
+        table.to_csv(args.bundle / "diagnostics.csv", index=False)
+        print(table.to_string(index=False))
 
 
 def _restore(job: dict, data_dir: Path, sample_path: Path) -> pd.DataFrame:
@@ -354,51 +316,38 @@ def _restore(job: dict, data_dir: Path, sample_path: Path) -> pd.DataFrame:
     return gen.restore_schema(pd.read_parquet(sample_path))
 
 
-def _report_probe(jobs: list[dict], data_dir: Path, out_dir: Path) -> None:
-    """Share of synthetic values clipped to the real min/max, and mean KS."""
-    timings = {}
-    for t in out_dir.rglob("timings.json"):
-        timings = {r["id"]: r for r in json.loads(t.read_text())}
-    rows = []
-    for job in jobs:
-        hits = list(out_dir.rglob(job["cache_name"]))
-        if not hits:
-            rows.append({"variant": job["variant"], "status": "missing"})
-            continue
-        real = pd.read_parquet(data_dir / "jobs" / f"{job['id']}.parquet")
-        syn = _restore(job, data_dir, hits[0])
-        num = [
-            c
-            for c in real.columns
-            if pd.api.types.is_numeric_dtype(real[c]) and real[c].nunique() > 20
-        ]
-        at_bounds = np.mean(
-            [
-                ((syn[c] >= real[c].max()) | (syn[c] <= real[c].min())).mean()
-                for c in num
-            ]
+def convergence_diagnostics(real: pd.DataFrame, syn: pd.DataFrame) -> dict:
+    """Divergence check over continuous columns (> 20 distinct real values).
+
+    An undertrained TabDDPM diverges in reverse diffusion and its values are
+    clipped to the column min/max, so the share of synthetic values at the
+    real min/max rises well above the real share; mean KS rises with it.
+    """
+    num = [
+        c
+        for c in real.columns
+        if pd.api.types.is_numeric_dtype(real[c]) and real[c].nunique() > 20
+    ]
+    if not num:
+        return {"share_at_min_or_max": np.nan, "real_share": np.nan, "mean_ks": np.nan}
+
+    def at_bounds(frame: pd.DataFrame) -> float:
+        return float(
+            np.mean(
+                [
+                    ((frame[c] >= real[c].max()) | (frame[c] <= real[c].min())).mean()
+                    for c in num
+                ]
+            )
         )
-        real_bounds = np.mean(
-            [
-                ((real[c] >= real[c].max()) | (real[c] <= real[c].min())).mean()
-                for c in num
-            ]
-        )
-        ks = np.mean([ks_2samp(real[c], syn[c]).statistic for c in num])
-        rows.append(
-            {
-                "variant": job["variant"],
-                "steps": job["steps"],
-                "share_at_min_or_max": round(float(at_bounds), 4),
-                "real_share_at_min_or_max": round(float(real_bounds), 4),
-                "mean_ks": round(float(ks), 4),
-                "fit_minutes": round(
-                    timings.get(job["id"], {}).get("fit_seconds", float("nan")) / 60,
-                    1,
-                ),
-            }
-        )
-    print(pd.DataFrame(rows).to_string(index=False))
+
+    return {
+        "share_at_min_or_max": round(at_bounds(syn), 4),
+        "real_share": round(at_bounds(real), 4),
+        "mean_ks": round(
+            float(np.mean([ks_2samp(real[c], syn[c]).statistic for c in num])), 4
+        ),
+    }
 
 
 def main() -> None:
@@ -411,11 +360,6 @@ def main() -> None:
     p.add_argument("--datasets", nargs="*", help="default: all benchmarks")
     p.add_argument("--protocols", nargs="*", default=list(PROTOCOLS))
     p.set_defaults(func=prepare)
-    pr = sub.add_parser("probe", help="prepare a convergence check of variants")
-    pr.add_argument("--dataset", default="credit")
-    pr.add_argument("--rows", type=int, default=2000)
-    pr.add_argument("--seed", type=int, default=42)
-    pr.set_defaults(func=probe)
     sub.add_parser("push", help="upload dataset and start kernel").set_defaults(
         func=push
     )

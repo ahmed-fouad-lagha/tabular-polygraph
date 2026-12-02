@@ -138,6 +138,10 @@
   files are validated on read (rows, columns), each has a `.json` record of
   how it was made (including the device: local or Kaggle GPU), and
   `kaggle_tabddpm.py pull` refuses cohorts whose recipe changed since `prepare`.
+  `pull` reports per-cohort convergence diagnostics (share of continuous
+  values at the real min/max, mean KS) to `diagnostics.csv`.  The one-off
+  `probe` command that chose the TabDDPM configuration is removed; the
+  candidates and their scores are recorded next to `GENERATOR_SETTINGS`.
 - Held-out corruption experiments (05, 05_matched): every (seed, strategy,
   level) cell has its own random stream and both scripts build cohorts with
   the same functions (`seed_cohort`, `corrupt`).  05_matched loaded the seed-42
