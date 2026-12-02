@@ -132,6 +132,13 @@
   `state` (51 levels) was kept or dropped depending on the seed's sample.
 - CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).
 - Generated cohorts and training-loss traces are cached on disk.
+- Held-out corruption experiments (05, 05_matched): every (seed, strategy,
+  level) cell has its own random stream and both scripts build cohorts with
+  the same functions (`seed_cohort`, `corrupt`).  05_matched loaded the seed-42
+  real sample for every seed and shared one stream across cells, so it scored
+  different cohorts than script 05 for seeds 43+ (and for different level
+  sets); a mismatch with script 05's results is now an error, and detector
+  failures are no longer recorded as all-zero predictions.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version

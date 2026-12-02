@@ -35,7 +35,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, generate, load_real
+from _exp_utils import audit_hif, full_cohort, generate
 
 
 def corrupt_random_injection(
@@ -281,6 +281,45 @@ def detect_gmm(
     return preds, scores
 
 
+CORRUPTION_STRATEGIES = {
+    "random_injection": corrupt_random_injection,
+    "semantic_hallucination": corrupt_semantic_hallucination,
+    "row_duplication": corrupt_row_duplication,
+    "feature_dropout": corrupt_feature_dropout,
+    "covariate_shift": corrupt_covariate_shift,
+}
+
+
+def seed_cohort(
+    dataset_id: str, n_rows: int, seed: int
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Real sample and clean Gaussian-copula cohort for one seed."""
+    real = full_cohort(dataset_id, n_rows, seed)
+    syn_clean = generate(real, n_rows, seed, "gaussian_copula")
+    return real, syn_clean[real.columns.intersection(syn_clean.columns).tolist()]
+
+
+def corrupt(
+    strategy: str,
+    syn_clean: pd.DataFrame,
+    real: pd.DataFrame,
+    level: float,
+    seed: int,
+) -> tuple[pd.DataFrame, np.ndarray]:
+    """Corrupted cohort and labels for one (seed, strategy, level) cell.
+
+    Each cell has its own random stream derived from (seed, strategy, level),
+    so a cell is reproducible whichever other cells are run alongside it.
+    """
+    rng = np.random.default_rng(
+        [seed, list(CORRUPTION_STRATEGIES).index(strategy), round(level * 1000)]
+    )
+    fn = CORRUPTION_STRATEGIES[strategy]
+    if strategy == "row_duplication":
+        return fn(syn_clean, level, rng)
+    return fn(syn_clean, real, level, rng)
+
+
 def run_experiment(
     dataset_id: str,
     n_rows: int,
@@ -288,75 +327,36 @@ def run_experiment(
     corruption_levels: list[float],
     output_dir: Path,
 ):
-    print(f"Loading dataset: {dataset_id}")
-
-    print("Generating clean synthetic baseline (Gaussian Copula)...")
-    corruption_strategies = {
-        "random_injection": corrupt_random_injection,
-        "semantic_hallucination": corrupt_semantic_hallucination,
-        "row_duplication": corrupt_row_duplication,
-        "feature_dropout": corrupt_feature_dropout,
-        "covariate_shift": corrupt_covariate_shift,
-    }
-
+    corruption_strategies = CORRUPTION_STRATEGIES
     all_results = []
     for seed_i in range(n_seeds):
         seed = 42 + seed_i
-        rng = np.random.default_rng(seed)
         print(f"\n{'=' * 60}\nSeed {seed} ({seed_i + 1}/{n_seeds})\n{'=' * 60}")
-
-        real = load_real(dataset_id, n=n_rows, seed=seed).reset_index(drop=True)
-        syn_clean = generate(real, n_rows, seed, "gaussian_copula")
-        syn_clean = syn_clean[real.columns.intersection(syn_clean.columns).tolist()]
+        real, syn_clean = seed_cohort(dataset_id, n_rows, seed)
 
         print("  Fitting GMM density baseline on real data...", flush=True)
         gmm = fit_gmm(real, seed=seed)
 
-        for strategy_name, corrupt_fn in corruption_strategies.items():
+        for strategy_name in corruption_strategies:
             for level in corruption_levels:
                 print(
                     f"  [{strategy_name}] corruption={level:.1f}, seed={seed}...",
                     end="",
                     flush=True,
                 )
-                if strategy_name == "row_duplication":
-                    corrupted, true_labels = corrupt_fn(syn_clean, level, rng)
-                else:
-                    corrupted, true_labels = corrupt_fn(syn_clean, real, level, rng)
-
-                try:
-                    hif_preds, hif_scores = detect_hif(real, corrupted, seed=seed)
-                except Exception as e:
-                    print(f" HIF failed: {e}")
-                    hif_preds = np.zeros(len(corrupted), dtype=int)
-                    hif_scores = np.zeros(len(corrupted))
-
-                try:
-                    if_preds, if_scores = detect_isolation_forest(
-                        real, corrupted, contamination=level
-                    )
-                except Exception as e:
-                    print(f" IF failed: {e}")
-                    if_preds = np.zeros(len(corrupted), dtype=int)
-                    if_scores = np.zeros(len(corrupted))
-
-                try:
-                    lof_preds, lof_scores = detect_lof(
-                        real, corrupted, contamination=level
-                    )
-                except Exception as e:
-                    print(f" LOF failed: {e}")
-                    lof_preds = np.zeros(len(corrupted), dtype=int)
-                    lof_scores = np.zeros(len(corrupted))
-
-                try:
-                    gmm_preds, gmm_scores = detect_gmm(
-                        gmm, real, corrupted, contamination=level
-                    )
-                except Exception as e:
-                    print(f" GMM failed: {e}")
-                    gmm_preds = np.zeros(len(corrupted), dtype=int)
-                    gmm_scores = np.zeros(len(corrupted))
+                corrupted, true_labels = corrupt(
+                    strategy_name, syn_clean, real, level, seed
+                )
+                # Detector errors propagate: a failure must not be recorded
+                # as an all-zero prediction (F1 = 0).
+                hif_preds, hif_scores = detect_hif(real, corrupted, seed=seed)
+                if_preds, if_scores = detect_isolation_forest(
+                    real, corrupted, contamination=level
+                )
+                lof_preds, lof_scores = detect_lof(real, corrupted, contamination=level)
+                gmm_preds, gmm_scores = detect_gmm(
+                    gmm, real, corrupted, contamination=level
+                )
 
                 for method_name, preds, scores in [
                     ("HIF", hif_preds, hif_scores),
