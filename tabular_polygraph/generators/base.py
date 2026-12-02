@@ -211,3 +211,27 @@ class BaseGenerator(ABC):
             warnings.warn(f"Filter key '{key}' did not match any column", stacklevel=2)
 
         return df
+
+
+def sdv_metadata(frame: pd.DataFrame) -> Any:
+    """SDV table metadata with column types declared from the data types.
+
+    SDV's ``detect_from_dataframe`` infers semantic types from column names
+    and anonymises some of them: Census ``state`` became an
+    ``administrative_unit`` and Supermarket ``city`` a ``city``, which SDV
+    replaced with invented values ("Alabama", "Abbottfort") instead of learning
+    them.  Here non-numeric columns are categorical, booleans boolean and the
+    rest numerical, as for every other generator.
+    """
+    from sdv.metadata import SingleTableMetadata
+
+    columns = {}
+    for col in frame.columns:
+        s = frame[col]
+        if pd.api.types.is_bool_dtype(s):
+            columns[col] = {"sdtype": "boolean"}
+        elif pd.api.types.is_numeric_dtype(s):
+            columns[col] = {"sdtype": "numerical"}
+        else:
+            columns[col] = {"sdtype": "categorical"}
+    return SingleTableMetadata.load_from_dict({"columns": columns})
