@@ -77,30 +77,57 @@ def test_training_runs_the_step_budget_and_logs_losses():
     assert np.isfinite(gen.loss_values[["mloss", "gloss"]].to_numpy()).all()
 
 
-def test_defaults_are_the_tabsyn_configuration():
-    from tabular_polygraph.generators.tabddpm import TABSYN_CONFIG
+def test_defaults_are_the_authors_adult_configuration():
+    from tabular_polygraph.generators.tabddpm import AUTHORS_CONFIG
 
-    gen = TabDDPMGenerator()
-    assert TABSYN_CONFIG == {
-        "steps": 100_000,
+    assert AUTHORS_CONFIG == {
+        "steps": 30_000,
         "batch_size": 4096,
-        "lr": 0.001809824563637657,
+        "lr": 0.0020099410620098234,
         "weight_decay": 0.0,
-        "num_timesteps": 1000,
-        "d_layers": (1024, 2048, 2048, 1024),
-        "dim_t": 1024,
+        "num_timesteps": 100,
+        "d_layers": (256, 1024, 1024, 1024, 1024, 256),
+        "dim_t": 128,
     }
-    assert (gen._steps, gen._batch_size, gen._lr, gen._weight_decay) == (
-        100_000,
-        4096,
-        0.001809824563637657,
-        0.0,
+    gen = TabDDPMGenerator()
+    assert {
+        "steps": gen._steps,
+        "batch_size": gen._batch_size,
+        "lr": gen._lr,
+        "weight_decay": gen._weight_decay,
+        "num_timesteps": gen._num_timesteps,
+        "d_layers": gen._d_layers,
+        "dim_t": gen._dim_t,
+    } == AUTHORS_CONFIG
+
+
+def test_authors_configuration_matches_their_file():
+    """Checked against the authors' repository when it is in .references."""
+    from pathlib import Path
+
+    import tomllib
+
+    from tabular_polygraph.generators.tabddpm import AUTHORS_CONFIG
+
+    path = (
+        Path(__file__).parents[2]
+        / ".references/tab-ddpm/exp/adult/ddpm_cb_best/config.toml"
     )
-    assert (gen._num_timesteps, gen._d_layers, gen._dim_t) == (
-        1000,
-        (1024, 2048, 2048, 1024),
-        1024,
-    )
+    if not path.exists():
+        pytest.skip("authors' repository not cloned")
+    config = tomllib.loads(path.read_text())
+    train = config["train"]["main"]
+    assert config["train"]["T"]["normalization"] == "quantile"
+    assert config["diffusion_params"]["gaussian_loss_type"] == "mse"
+    assert {
+        "steps": train["steps"],
+        "batch_size": train["batch_size"],
+        "lr": train["lr"],
+        "weight_decay": train["weight_decay"],
+        "num_timesteps": config["diffusion_params"]["num_timesteps"],
+        "d_layers": tuple(config["model_params"]["rtdl_params"]["d_layers"]),
+        "dim_t": 128,  # MLPDiffusion's default; the file does not set it
+    } == AUTHORS_CONFIG
 
 
 def test_denoiser_has_the_requested_layer_widths():

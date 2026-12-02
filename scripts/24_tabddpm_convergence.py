@@ -1,8 +1,8 @@
 """
 Experiment: does TabDDPM converge on the benchmark tables?
 
-TabDDPM runs with TabSyn's fixed configuration (``TABSYN_CONFIG``), not tuned
-on our data.  This script checks that the cohorts the experiments use are
+TabDDPM runs with its authors' configuration for Adult on every dataset
+(``AUTHORS_CONFIG``), not tuned on our data.  This script checks that the cohorts the experiments use are
 those of a trained model.  Per dataset, the seed's benchmark cohort
 (``benchmark_cohort`` + ``generate``: the cached cohort script 03 uses) is
 checked three ways:
@@ -14,8 +14,7 @@ checked three ways:
    clipped there) next to the real share, mean KS over continuous columns
    and mean total-variation distance over the others
    (``marginal_diagnostics``).
-3. No copying: TabSyn's configuration trains 100,000 steps on ~1,400-2,000
-   rows.  Gower distance from each synthetic row to its closest training row
+3. No copying: 30,000 steps on ~1,400-2,000 rows.  Gower distance from each synthetic row to its closest training row
    (DCR) against each training row's distance to its closest other training
    row, and the share of exact copies against the real duplicate share
    (``copy_diagnostics``).
