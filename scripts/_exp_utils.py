@@ -308,9 +308,15 @@ def _utility_feature_frame(
     real: pd.DataFrame,
     syn: pd.DataFrame,
     target: str,
-    max_cat_cardinality: int = 50,
+    max_unique_share: float = 0.5,
 ) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
-    """Build a feature set: numeric features + OHE of low-cardinality cats."""
+    """Build a feature set: numeric features + one-hot categorical features.
+
+    Categorical columns are one-hot encoded unless they are ID-like (more
+    distinct values than ``max_unique_share`` of the rows).  A fixed level cap
+    is unstable: Census ``state`` has 51 levels, so a cap of 50 kept or
+    dropped it depending on which states a seed's sample contained.
+    """
     num_cols = [c for c in real.columns if pd.api.types.is_numeric_dtype(real[c])]
     cat_cols = [c for c in real.columns if not pd.api.types.is_numeric_dtype(real[c])]
 
@@ -321,7 +327,7 @@ def _utility_feature_frame(
     for col in cat_cols:
         if col == target or col not in syn.columns:
             continue
-        if real[col].nunique() > max_cat_cardinality:
+        if real[col].nunique() > max_unique_share * len(real):
             continue
         dummies = pd.get_dummies(real[col], prefix=f"ohe__{col}").astype(float)
         real_util = pd.concat([real_util, dummies], axis=1)

@@ -208,3 +208,34 @@ def test_tabddpm_budget_is_counted_in_gradient_steps() -> None:
         2000
     )
     assert _exp_utils.generator_epochs("gaussian", 2000) is None
+
+
+def test_census_state_is_a_feature_for_every_seed() -> None:
+    """Regression: a 50-level cap kept or dropped the 51-level 'state'
+    column depending on the sample."""
+    import pytest
+
+    import _exp_utils
+
+    for seed in range(42, 52):
+        try:
+            train, _, _ = _exp_utils.utility_cohort(
+                "census_acs", "household_income", 2000, seed
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            pytest.skip(str(exc))
+        _, _, feats = _exp_utils._utility_feature_frame(
+            train, train, "household_income"
+        )
+        assert any(f.startswith("ohe__state_") for f in feats), seed
+
+
+def test_id_like_columns_are_still_excluded() -> None:
+    import _exp_utils
+
+    df = pd.DataFrame(
+        {"uid": [f"u{i}" for i in range(100)], "g": ["a", "b"] * 50, "y": [0, 1] * 50}
+    )
+    _, _, feats = _exp_utils._utility_feature_frame(df, df, "y")
+    assert not any(f.startswith("ohe__uid_") for f in feats)
+    assert any(f.startswith("ohe__g_") for f in feats)
