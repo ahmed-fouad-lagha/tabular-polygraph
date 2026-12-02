@@ -446,3 +446,28 @@ def test_cpu_and_cuda_builds_share_a_cache_key(monkeypatch) -> None:
     assert _exp_utils.cohort_cache_path(real, 50, 1, "tabddpm") == cuda13
     monkeypatch.setattr(importlib.metadata, "version", lambda lib: "2.15.0+cu126")
     assert _exp_utils.cohort_cache_path(real, 50, 1, "tabddpm") != cuda13
+
+
+def test_diagnostics_flag_a_diverged_sample():
+    import _exp_utils
+
+    rng = np.random.default_rng(0)
+    real = pd.DataFrame({"x": rng.normal(size=2000), "g": ["a", "b"] * 1000})
+    converged = pd.DataFrame({"x": rng.normal(size=2000), "g": ["a"] * 2000})
+    # Divergence: half the values explode and are clipped to the real range.
+    exploded = np.where(rng.random(2000) < 0.5, 50.0, rng.normal(size=2000))
+    diverged = converged.assign(x=np.clip(exploded, real["x"].min(), real["x"].max()))
+
+    good = _exp_utils.convergence_diagnostics(real, converged)
+    bad = _exp_utils.convergence_diagnostics(real, diverged)
+    assert good["real_share"] == bad["real_share"] == 0.001  # 2 extremes / 2000
+    assert good["share_at_min_or_max"] < 0.01 < 0.4 < bad["share_at_min_or_max"]
+    assert good["mean_ks"] < 0.1 < bad["mean_ks"]
+
+
+def test_diagnostics_without_continuous_columns_are_nan():
+    import _exp_utils
+
+    real = pd.DataFrame({"g": ["a", "b"] * 10, "k": [0, 1] * 10})
+    result = _exp_utils.convergence_diagnostics(real, real)
+    assert all(np.isnan(v) for v in result.values())

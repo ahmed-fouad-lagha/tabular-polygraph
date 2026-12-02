@@ -176,24 +176,9 @@
   torch's `+cu130` are dropped, so CPU and CUDA builds share a key), a
   fingerprint of the generator's source code, and `CACHE_VERSION`.  Cached
   files are validated on read (rows, columns), each has a `.json` record of
-  how it was made (including the device: local or Kaggle GPU), and
-  `kaggle_tabddpm.py pull` refuses cohorts whose recipe changed since `prepare`.
-  `pull` reports per-cohort convergence diagnostics (share of continuous
-  values at the real min/max, mean KS) to `diagnostics.csv`.  The one-off
-  `probe` command that chose the TabDDPM configuration is removed; the
-  candidates and their scores are recorded next to `GENERATOR_SETTINGS`.
-  `prepare` builds exactly the frames the benchmark (script 03) fits its
-  generators on, through the shared `benchmark_cohort`: the training split
-  for datasets with a utility target, every sampled row otherwise.  It used
-  to also train TabDDPM on the full sample of the utility datasets, cohorts
-  no experiment reads.
-- `kaggle_tabddpm.py` runs TabDDPM on a Kaggle GPU from the checkout's
-  tracked package source, installed by the kernel (the same
-  `TabDDPMGenerator` code path as local runs); each
-  cohort's metadata records the remote torch, CUDA and GPU.  `compare`
-  trains candidate configurations (e.g. `weight_decay`, `num_timesteps`) on
-  one seed and `pull` reports their convergence diagnostics without caching
-  them.
+  how it was made.  The benchmark frames are defined once
+  (`benchmark_cohort`): the training split for datasets with a utility
+  target, every sampled row otherwise.
 - TabDDPM joins the arithmetic-identity check (script 09); its frames are
   the benchmark frames, so it reuses the benchmark cohorts.  The benchmark
   (script 03) runs on the same seeds as the other paired-utility experiments.
