@@ -177,6 +177,8 @@
   is removed.  The leakage-free target sweep (script 20) now covers Census
   ACS and Credit and reads hub membership from the fitted auditor; script 13,
   its overlapping-cohort predecessor with hard-coded v1 hub lists, is removed.
+  Scripts 12 (target-leakage control) and 16 (label-noise baseline) are
+  removed in favour of their leakage-free versions, scripts 21 and 22.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version
