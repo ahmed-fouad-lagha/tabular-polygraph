@@ -71,8 +71,9 @@ def apply_binning(
 ) -> pd.DataFrame:
     """Apply pre-fitted bin edges to any DataFrame (real or synthetic).
 
-    Columns with None edges are either categorical (kept as-is) or discrete
-    numeric (labelled ``bin_<value>``).  Labels depend only on the fitted
+    Columns with None edges are either categorical (kept as text) or discrete
+    numeric (labelled ``bin_<value>``); binned columns have object dtype and
+    missing values stay missing.  Labels depend only on the fitted
     ``edges``, never on the frame being binned, so real, calibration and
     synthetic frames are labelled consistently.
     """
@@ -96,6 +97,10 @@ def apply_binning(
             ]
         except (ValueError, TypeError):
             df_binned[col] = df[col].apply(lambda v: v if pd.isna(v) else str(v))
+    # Labels are text: keep object dtype even when every value is missing
+    # (an all-NaN column would otherwise become float64).
+    for col in columns:
+        df_binned[col] = df_binned[col].astype(object)
     return df_binned
 
 
