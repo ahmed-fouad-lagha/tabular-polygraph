@@ -201,9 +201,7 @@ class HIFAuditor:
         layers = self._active_layers(raw)
         pv = self._pvalues(raw, layers, calibration=True)
         self._cal_validity = self._aggregate(pv, layers, len(cal))
-        self.threshold = frr_threshold(
-            self._cal_validity, cfg.aggregation, cfg.target_frr
-        )
+        self.threshold = frr_threshold(self._cal_validity, cfg.target_frr)
 
     # ── helpers ────────────────────────────────────────────────────────────
 
@@ -251,7 +249,6 @@ class HIFAuditor:
         return aggregate_validities(
             [pv[k] for k in layers],
             self.config.aggregation,
-            vote_alpha=self.config.target_frr,
         )
 
     # ── scoring ────────────────────────────────────────────────────────────

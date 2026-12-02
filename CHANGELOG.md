@@ -18,7 +18,10 @@
   (estimated on `RulesConfig.holdout_fraction` of the fitting rows, never on the
   calibration rows);
   a hard veto is available as an ablation (`RulesConfig.penalty="veto"`).
-- Aggregators: geometric (default), arithmetic, harmonic, product, min, vote;
+- Aggregators: geometric (default), arithmetic, harmonic, product, min, vote
+  (strict-majority vote, i.e. the m-th smallest layer p-value, m = floor(k/2)+1,
+  calibrated like the others; previously a fixed cut rejecting ~0.7% for a 5%
+  target);
   ablation modes `lse_rules` and `nic_rules` added.
 - Each flagged row is attributed to a layer and a column.
 - One-hot features have positional names, so a column whose name prefixes

@@ -49,12 +49,12 @@ def test_calibration_pvalues_are_leave_one_out():
 
 def test_threshold_is_conformal_order_statistic():
     cal = np.arange(1, 40) / 40.0  # n = 39 -> k = floor(0.05 * 40) = 2
-    assert frr_threshold(cal, "geometric", 0.05) == pytest.approx(cal[1])
+    assert frr_threshold(cal, 0.05) == pytest.approx(cal[1])
 
 
 def test_too_few_calibration_rows_flags_nothing_and_warns():
     with pytest.warns(UserWarning, match="cannot support"):
-        tau = frr_threshold(np.full(10, 0.5), "geometric", 0.05)
+        tau = frr_threshold(np.full(10, 0.5), 0.05)
     assert tau == -np.inf
 
 
@@ -71,7 +71,7 @@ def _fresh_frr(
             cal[0] = np.where(rng.random(n_cal) < 0.9, 0.0, rng.exponential(size=n_cal))
             new[0] = np.where(rng.random(n_new) < 0.9, 0.0, rng.exponential(size=n_new))
         cal_v = aggregate_validities([calibration_pvalues(c) for c in cal], method)
-        tau = frr_threshold(cal_v, method, alpha)
+        tau = frr_threshold(cal_v, alpha)
         new_v = aggregate_validities(
             [conformal_pvalues(c, x) for c, x in zip(cal, new, strict=True)], method
         )
@@ -81,7 +81,7 @@ def _fresh_frr(
 
 @pytest.mark.parametrize("n_cal", [19, 60, 400])
 @pytest.mark.parametrize(
-    "method", ["geometric", "arithmetic", "harmonic", "product", "min"]
+    "method", ["geometric", "arithmetic", "harmonic", "product", "min", "vote"]
 )
 def test_fresh_false_rejection_rate_at_most_target(n_cal, method):
     frr = _fresh_frr(n_cal, method, reps=1500)
@@ -96,3 +96,18 @@ def test_fresh_rate_near_target_with_enough_calibration_rows():
 
 def test_fresh_rate_valid_with_heavily_tied_layer():
     assert _fresh_frr(100, "geometric", reps=1500, tied_layer=True) <= 0.054
+
+
+@pytest.mark.parametrize("k", [1, 2, 3, 4, 5])
+def test_vote_is_strict_majority_rejection(k):
+    rng = np.random.default_rng(k)
+    pv = [rng.uniform(size=200) for _ in range(k)]
+    alpha = 0.3
+    stat = aggregate_validities(pv, "vote")
+    majority_rejects = (np.vstack(pv) < alpha).sum(axis=0) > k / 2
+    assert np.array_equal(stat < alpha, majority_rejects)
+
+
+def test_vote_reaches_target_rate():
+    # The old fixed-cut vote rejected ~0.7% of genuine rows for a 5% target.
+    assert 0.04 <= _fresh_frr(400, "vote", reps=1500) <= 0.054
