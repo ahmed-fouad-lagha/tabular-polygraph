@@ -124,6 +124,8 @@
 - Fix: TSTR returns an error when fewer than 10 test rows keep a label seen
   in the real data; rows with unseen labels were dropped after the size
   check, so scores could rest on almost no rows.
+- A real holdout lacking evaluated columns raises a `ValueError` naming
+  them, instead of a bare `KeyError` that aborted the report.
 - `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
   confidence and held-out confidence, and its matches, violations and
   empirical confidence on any rows (e.g. fresh genuine rows, to check that

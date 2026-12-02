@@ -146,3 +146,15 @@ def test_holdout_with_too_few_known_labels_is_an_error():
         real, syn, ["x", "g", "y"]
     )
     assert res == {"error": "Too few test rows with labels seen in the real data"}
+
+
+def test_holdout_missing_a_column_is_a_clear_error():
+    import pytest
+
+    from tabular_polygraph import fidelity_report
+
+    real, syn = _toy(200, 8), _toy(200, 9)
+    with pytest.raises(ValueError, match=r"lacks evaluated column\(s\) \['g'\]"):
+        fidelity_report(
+            real, syn, target_col="y", real_holdout=_toy(100, 10).drop(columns="g")
+        )
