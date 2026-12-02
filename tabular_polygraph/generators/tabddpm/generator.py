@@ -22,14 +22,12 @@ conditioning.  Data handling and the training loop follow the authors' code
   most 32 distinct values are snapped to the nearest training value
   (``round_columns`` of the authors' ``scripts/sample.py``).
 
-The default hyperparameters are ``AUTHORS_CONFIG``, the authors' published
-configuration for Adult.  The authors give no general default (they tune
-TabDDPM per dataset); this one configuration is used on every dataset, not
-tuned on our data.
+The default hyperparameters (``DEFAULT_HYPERPARAMETERS``) are the
+configuration TabDDPM's first author recommends as a starting point for any
+dataset: the authors tune TabDDPM per dataset and publish no general default.
 
-Generation is unconditional: the authors' configurations condition on the
-class label (``is_y_cond``); TabSyn's version of the code, like the other
-generators here, does not, and the label is generated as a categorical
+Generation is unconditional, like that configuration (``is_y_cond = false``)
+and the other generators here: the label is generated as a categorical
 column.  All randomness runs in a
 forked torch RNG seeded with the generator's seed, so the global RNG state is
 left untouched.
@@ -51,20 +49,26 @@ from ..base import BaseGenerator
 # values are snapped to the nearest training value after sampling.
 ROUND_COLUMNS_MAX_UNIQUE = 32
 
-# The authors' configuration for Adult (yandex-research/tab-ddpm at b476257,
-# exp/adult/ddpm_cb_best/config.toml), with quantile normalisation like 15 of
-# their 16 published configurations.  dim_t is MLPDiffusion's default.
-# TabSyn's fixed configuration (100,000 steps, MLP 1024-2048-2048-1024,
-# lr 1.8e-3, dim_t 1024), made for ~30,000-row tables, diverged on our
-# 1,400-row tables (Credit: 43% of continuous values at the real min/max
-# against 9.6% real, mean KS 0.31) and is not used.
-AUTHORS_CONFIG: dict[str, Any] = {
+# TabDDPM has no official default configuration.  Asked for one, its first
+# author recommended the tuned configuration for the Abalone dataset as a
+# starting point for any dataset ("on the most datasets even small MLP should
+# be good enough"; yandex-research/tab-ddpm issue #29, 2023-11-09):
+# exp/abalone/ddpm_cb_best/config.toml at b476257.  It is unconditional and
+# uses quantile normalisation; dim_t is MLPDiffusion's default.
+#
+# Two other published configurations failed on our tables (in the authors'
+# code too): TabSyn's (100,000 steps, MLP 1024-2048-2048-1024, lr 1.8e-3)
+# diverged in sampling on Credit (43% of continuous values at the real
+# min/max, real 9.6%; mean KS 0.31), and the authors' Adult configuration
+# (MLP 256-1024x4-256, lr 2.0e-3) did not learn the numeric columns of
+# Online Purchases (Gaussian loss stuck near 1; 98.8% at the min/max).
+DEFAULT_HYPERPARAMETERS: dict[str, Any] = {
     "steps": 30_000,
     "batch_size": 4096,
-    "lr": 0.0020099410620098234,
+    "lr": 0.0003442062504112041,
     "weight_decay": 0.0,
     "num_timesteps": 100,
-    "d_layers": (256, 1024, 1024, 1024, 1024, 256),
+    "d_layers": (512, 128),
     "dim_t": 128,
 }
 
@@ -78,7 +82,7 @@ class TabDDPMGenerator(BaseGenerator):
 
     Parameters
     ----------
-    Defaults are ``AUTHORS_CONFIG``.
+    Defaults are ``DEFAULT_HYPERPARAMETERS``.
 
     steps
         Number of gradient steps.
@@ -103,13 +107,13 @@ class TabDDPMGenerator(BaseGenerator):
 
     def _init(
         self,
-        steps: int = AUTHORS_CONFIG["steps"],
-        batch_size: int = AUTHORS_CONFIG["batch_size"],
-        lr: float = AUTHORS_CONFIG["lr"],
-        weight_decay: float = AUTHORS_CONFIG["weight_decay"],
-        num_timesteps: int = AUTHORS_CONFIG["num_timesteps"],
-        d_layers: tuple[int, ...] = AUTHORS_CONFIG["d_layers"],
-        dim_t: int = AUTHORS_CONFIG["dim_t"],
+        steps: int = DEFAULT_HYPERPARAMETERS["steps"],
+        batch_size: int = DEFAULT_HYPERPARAMETERS["batch_size"],
+        lr: float = DEFAULT_HYPERPARAMETERS["lr"],
+        weight_decay: float = DEFAULT_HYPERPARAMETERS["weight_decay"],
+        num_timesteps: int = DEFAULT_HYPERPARAMETERS["num_timesteps"],
+        d_layers: tuple[int, ...] = DEFAULT_HYPERPARAMETERS["d_layers"],
+        dim_t: int = DEFAULT_HYPERPARAMETERS["dim_t"],
         device: str | None = None,
         seed: int = 0,
         verbose: bool = False,

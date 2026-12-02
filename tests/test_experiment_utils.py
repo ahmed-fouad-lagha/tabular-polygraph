@@ -222,9 +222,9 @@ def test_atomic_write_leaves_no_temp_on_failure(tmp_path) -> None:
 
 def test_tabddpm_budget_is_gradient_steps_not_epochs() -> None:
     import _exp_utils
-    from tabular_polygraph.generators.tabddpm import AUTHORS_CONFIG
+    from tabular_polygraph.generators.tabddpm import DEFAULT_HYPERPARAMETERS
 
-    assert _exp_utils.GENERATOR_SETTINGS["tabddpm"] == AUTHORS_CONFIG
+    assert _exp_utils.GENERATOR_SETTINGS["tabddpm"] == DEFAULT_HYPERPARAMETERS
     assert _exp_utils.generator_epochs("tabddpm", 2000) is None
     assert _exp_utils.generator_epochs("gaussian", 2000) is None
     assert (

@@ -153,15 +153,18 @@
   reference implementation, TabSyn's TabDDPM baseline (the authors' code
   without label conditioning, commit cb5ac0f), with shared weights and an
   MLP of unequal layer widths: every diffusion function to float tolerance,
-  and the seeded training loss and ancestral sample.  The defaults are the
-  authors' published configuration for Adult (`AUTHORS_CONFIG`: 30,000
-  steps, batch 4,096, lr 2.01e-3, weight decay 0, T = 100, MLP
-  256-1024-1024-1024-1024-256, embedding 128), used on every dataset and not
-  tuned on our data; the authors publish no general default.  TabSyn's fixed
-  configuration (100,000 steps, MLP 1024-2048-2048-1024, lr 1.8e-3), made
-  for ~30,000-row tables, diverged on our 1,400-row tables (Credit: 43% of
-  continuous values at the real min/max against 9.6% real, mean KS 0.31)
-  and is not used.  Data handling and training
+  and the seeded training loss and ancestral sample.  TabDDPM has no
+  official default configuration; the defaults (`DEFAULT_HYPERPARAMETERS`)
+  are the one its first author recommends as a starting point for any
+  dataset (yandex-research/tab-ddpm issue #29: `exp/abalone/ddpm_cb_best`;
+  30,000 steps, batch 4,096, lr 3.44e-4, weight decay 0, T = 100, MLP
+  512-128, embedding 128, unconditional), used on every dataset and not
+  tuned on our data.  Two other published configurations failed on our
+  tables, in the authors' code too: TabSyn's (100,000 steps, MLP
+  1024-2048-2048-1024) diverged in sampling on Credit (43% of continuous
+  values at the real min/max, real 9.6%; mean KS 0.31), and the authors'
+  Adult configuration did not learn the numeric columns of Online
+  Purchases (98.8% at the min/max).  Data handling and training
   follow the original implementation (yandex-research/tab-ddpm): column
   types are declared (categorical = not numeric by dtype; synthcity alone
   treats any column with more than 10 values as continuous, so US states
@@ -289,7 +292,7 @@
   for a settled training loss, marginal fit (share of continuous values at
   the real min/max, KS, total variation) and copying (Gower distance to the
   closest training row against the real rows' own nearest-neighbour
-  distance; exact copies).  Cohort metadata now records the fit time and
+  distance, and exact copies against real duplicates).  Cohort metadata now records the fit time and
   device.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested

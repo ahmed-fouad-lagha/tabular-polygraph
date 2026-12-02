@@ -87,8 +87,8 @@ def test_copies_are_detected():
     )
     copied = mod.copy_diagnostics(train, train.sample(300, random_state=0))
     honest = mod.copy_diagnostics(train, fresh)
-    assert copied["exact_copy_rate"] == 1.0 and copied["dcr_ratio"] == 0.0
-    assert honest["exact_copy_rate"] == 0.0 and 0.5 < honest["dcr_ratio"] < 2
+    assert copied["exact_copy_rate"] == 1.0 and copied["closer_than_real"] == 1.0
+    assert honest["exact_copy_rate"] == 0.0 and 0.3 < honest["closer_than_real"] < 0.7
     assert honest["real_duplicate_rate"] == 0.0
 
 
@@ -111,7 +111,7 @@ def test_run_dataset_reads_the_cached_cohort_and_its_trace(monkeypatch, tmp_path
         "loss_tail_change",
         "mean_ks",
         "mean_tv",
-        "dcr_ratio",
+        "closer_than_real",
         "fit_minutes",
     } <= set(row)
     assert row["device"] in {"cpu", "cuda"} or row["device"].startswith("cuda")
