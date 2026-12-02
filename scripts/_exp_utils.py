@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from tabular_polygraph.fidelity.metrics.ks import KSComplement
 from tabular_polygraph.fidelity.metrics.moment_matching import MomentMatching
 from tabular_polygraph.fidelity.metrics.tvd import TVComplement
 from tabular_polygraph.generators import (
+    BaseGenerator,
     CTGANGenerator,
     GaussianCopulaGenerator,
     TabDDPMGenerator,
@@ -166,14 +168,98 @@ def cohort_cache_path(
     )
 
 
-def _cache_path(real: pd.DataFrame, n: int, seed: int, generator: str, epochs):
+# Bump to invalidate every cached cohort for a reason the recipe below does
+# not capture.
+CACHE_VERSION = 1
+# Libraries that do the generating, per generator (versions enter the key).
+_GENERATOR_LIBRARIES: dict[str, tuple[str, ...]] = {
+    "gaussian": ("scipy", "numpy"),
+    "gaussian_copula": ("scipy", "numpy"),
+    "copula": ("scipy", "numpy"),
+    "vine": ("pyvinecopulib", "numpy"),
+    "ctgan": ("sdv", "ctgan", "torch", "rdt"),
+    "tvae": ("sdv", "ctgan", "torch", "rdt"),
+}
+_TABDDPM_LOCK = Path(__file__).resolve().parents[1] / "requirements-tabddpm.lock"
+
+
+def _library_versions(generator: str) -> dict[str, str]:
+    from importlib.metadata import PackageNotFoundError, version
+
+    if generator == "tabddpm":  # runs in its own environment: read its lock
+        pins = {}
+        for line in _TABDDPM_LOCK.read_text().splitlines():
+            name, sep, ver = line.partition("==")
+            if sep and name in ("synthcity", "torch", "numpy", "pandas"):
+                pins[name] = ver.split("+")[0]  # CPU and CUDA builds alike
+        return pins
+    out = {}
+    for lib in _GENERATOR_LIBRARIES.get(generator, ()):
+        try:
+            out[lib] = version(lib)
+        except PackageNotFoundError:
+            out[lib] = "missing"
+    return out
+
+
+def _code_fingerprint(generator: str) -> str:
+    """Hash of the source that turns training data into a cohort."""
+    import inspect
+
     cls = GENERATORS[generator]
-    settings = GENERATOR_SETTINGS.get(generator, {})
-    tag = hashlib.sha256(
-        repr((cls.__name__, epochs, sorted(settings.items()))).encode()
-    ).hexdigest()[:8]
+    files = {
+        Path(inspect.getsourcefile(cls)),
+        Path(inspect.getsourcefile(BaseGenerator)),
+    }
+    if generator == "tabddpm":
+        files.add(Path(inspect.getsourcefile(cls)).with_name("_tabddpm_runner.py"))
+    h = hashlib.sha256()
+    for f in sorted(files):
+        h.update(f.name.encode())
+        h.update(f.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def cohort_recipe(generator: str, epochs: int | None) -> dict:
+    """Everything besides the training data that determines a cohort."""
+    return {
+        "generator": GENERATORS[generator].__name__,
+        "epochs": epochs,
+        "settings": dict(sorted(GENERATOR_SETTINGS.get(generator, {}).items())),
+        "libraries": _library_versions(generator),
+        "code": _code_fingerprint(generator),
+        "cache_version": CACHE_VERSION,
+    }
+
+
+def _cache_path(real: pd.DataFrame, n: int, seed: int, generator: str, epochs):
+    recipe = cohort_recipe(generator, epochs)
+    tag = hashlib.sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()[:12]
     return SYNTH_CACHE_DIR / (
-        f"{_frame_hash(real)}_{cls.__name__}_s{seed}_e{epochs or 0}_n{n}_{tag}.parquet"
+        f"{_frame_hash(real)}_{recipe['generator']}_s{seed}_e{epochs or 0}_n{n}"
+        f"_{tag}.parquet"
+    )
+
+
+def _read_cached_cohort(path: Path, real: pd.DataFrame, n: int) -> pd.DataFrame:
+    syn = pd.read_parquet(path)
+    if len(syn) != n or list(syn.columns) != list(real.columns):
+        raise RuntimeError(
+            f"Cached cohort {path.name} has shape {syn.shape} / columns "
+            f"{list(syn.columns)}; expected {n} rows and {list(real.columns)}. "
+            "Delete it to regenerate."
+        )
+    return syn
+
+
+def write_cohort_metadata(
+    cache_path: Path, seed: int, n: int, recipe: dict, **extra
+) -> None:
+    """Record how a cached cohort was made, next to it (``.json``)."""
+    meta = {"seed": seed, "n": n, **recipe, **extra}
+    _atomic_write(
+        cache_path.with_suffix(".json"),
+        lambda p: p.write_text(json.dumps(meta, indent=1, sort_keys=True)),
     )
 
 
@@ -201,7 +287,7 @@ def generate(
     # and misses.
     set_seed(seed)
     if _cache_enabled() and cache_path.exists():
-        return pd.read_parquet(cache_path)
+        return _read_cached_cohort(cache_path, real, n)
 
     kwargs = dict(GENERATOR_SETTINGS.get(generator, {}))
     if effective_epochs is not None:
@@ -215,6 +301,13 @@ def generate(
 
     if _cache_enabled():
         _write_cache(cache_path, syn, _loss_trace(gen))
+        write_cohort_metadata(
+            cache_path,
+            seed,
+            n,
+            cohort_recipe(generator, effective_epochs),
+            device="local",
+        )
     return syn
 
 

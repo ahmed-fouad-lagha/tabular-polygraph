@@ -239,3 +239,48 @@ def test_id_like_columns_are_still_excluded() -> None:
     _, _, feats = _exp_utils._utility_feature_frame(df, df, "y")
     assert not any(f.startswith("ohe__uid_") for f in feats)
     assert any(f.startswith("ohe__g_") for f in feats)
+
+
+def test_cache_key_follows_the_recipe(monkeypatch, tmp_path) -> None:
+    import _exp_utils
+
+    real = pd.DataFrame({"a": ["x", "y"] * 50, "b": np.arange(100.0)})
+    base = _exp_utils.cohort_cache_path(real, 50, 1, "ctgan")
+    assert base == _exp_utils.cohort_cache_path(real, 50, 1, "ctgan")  # stable
+    monkeypatch.setattr(_exp_utils, "CACHE_VERSION", 999)
+    assert _exp_utils.cohort_cache_path(real, 50, 1, "ctgan") != base
+    monkeypatch.undo()
+    monkeypatch.setattr(_exp_utils, "_code_fingerprint", lambda g: "changed")
+    assert _exp_utils.cohort_cache_path(real, 50, 1, "ctgan") != base
+    monkeypatch.undo()
+    monkeypatch.setattr(_exp_utils, "_library_versions", lambda g: {"sdv": "0.0.0"})
+    assert _exp_utils.cohort_cache_path(real, 50, 1, "ctgan") != base
+
+
+def test_recipe_reads_tabddpm_pins_from_its_lock() -> None:
+    import _exp_utils
+
+    libs = _exp_utils.cohort_recipe("tabddpm", 1000)["libraries"]
+    assert libs["synthcity"] == "0.2.12"
+    assert "+" not in libs["torch"]  # CPU and CUDA builds share the key
+
+
+def test_cached_cohort_is_validated_and_documented(monkeypatch, tmp_path) -> None:
+    import json
+
+    import pytest
+
+    import _exp_utils
+
+    monkeypatch.setattr(_exp_utils, "SYNTH_CACHE_DIR", tmp_path)
+    rng = np.random.default_rng(0)
+    real = pd.DataFrame({"a": rng.choice(["x", "y"], 200), "b": rng.normal(size=200)})
+    _exp_utils.generate(real, 60, 3, "gaussian")
+    path = _exp_utils.cohort_cache_path(real, 60, 3, "gaussian")
+    meta = json.loads(path.with_suffix(".json").read_text())
+    assert meta["seed"] == 3 and meta["n"] == 60 and meta["device"] == "local"
+    assert meta["generator"] == "GaussianCopulaGenerator" and "code" in meta
+
+    pd.read_parquet(path).iloc[:10].to_parquet(path)  # corrupt the cached file
+    with pytest.raises(RuntimeError, match="Cached cohort"):
+        _exp_utils.generate(real, 60, 3, "gaussian")

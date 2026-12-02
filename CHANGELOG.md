@@ -131,7 +131,13 @@
   values than half the rows) instead of columns above 50 levels; Census
   `state` (51 levels) was kept or dropped depending on the seed's sample.
 - CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).
-- Generated cohorts and training-loss traces are cached on disk.
+- Generated cohorts and training-loss traces are cached on disk.  The cache key
+  covers the full recipe: training data, generator, seed, epochs, settings,
+  versions of the generating libraries (TabDDPM: pins of its lock), a
+  fingerprint of the generator's source code, and `CACHE_VERSION`.  Cached
+  files are validated on read (rows, columns), each has a `.json` record of
+  how it was made (including the device: local or Kaggle GPU), and
+  `kaggle_tabddpm.py pull` refuses cohorts whose recipe changed since `prepare`.
 - Held-out corruption experiments (05, 05_matched): every (seed, strategy,
   level) cell has its own random stream and both scripts build cohorts with
   the same functions (`seed_cohort`, `corrupt`).  05_matched loaded the seed-42

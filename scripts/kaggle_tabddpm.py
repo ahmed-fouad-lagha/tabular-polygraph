@@ -46,10 +46,12 @@ from _exp_utils import (
     UTILITY_TARGETS,
     _atomic_write,
     cohort_cache_path,
+    cohort_recipe,
     full_cohort,
     generator_epochs,
     tabddpm_epochs,
     utility_cohort,
+    write_cohort_metadata,
 )
 from tabular_polygraph.generators import TabDDPMGenerator
 
@@ -318,9 +320,23 @@ def pull(args: argparse.Namespace) -> None:
         if not hits:
             print(f"missing: {job['id']}")
             continue
+        train = pd.read_parquet(data_dir / "jobs" / f"{job['id']}.parquet")
+        expected = cohort_cache_path(train, job["n"], job["seed"], "tabddpm")
+        if expected.name != job["cache_name"]:
+            raise SystemExit(
+                f"{job['id']}: the cohort recipe changed since 'prepare' "
+                "(generator code, settings or library pins); prepare and run again."
+            )
         syn = _restore(job, data_dir, hits[0])
         target = SYNTH_CACHE_DIR / job["cache_name"]
         _atomic_write(target, lambda p, s=syn: s.to_parquet(p, index=False))
+        write_cohort_metadata(
+            target,
+            job["seed"],
+            job["n"],
+            cohort_recipe("tabddpm", generator_epochs("tabddpm", len(train))),
+            device="kaggle-gpu",
+        )
         loss = Path(f"{hits[0]}.loss.csv")
         if loss.exists():
             _atomic_write(
