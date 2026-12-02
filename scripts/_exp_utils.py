@@ -66,8 +66,13 @@ IDENTITY_DATASETS: tuple[str, ...] = ("online_purchases", "supermarket_sales")
 NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
 # Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.
 # TabDDPM: synthcity's quantile encoder and batch size, with the denoising MLP
-# sized as in the original TabDDPM paper (4 x 1024) and lr 1e-3.  Chosen by the
-# Kaggle convergence probe on Credit (scripts/kaggle_tabddpm.py probe).
+# sized as in the original TabDDPM paper (4 x 1024) and lr 1e-3.  Chosen on
+# Credit (2,000 rows, seed 42, 30k steps, Kaggle T4) among three candidates;
+# share of continuous values at the real min/max (real: 0.0945) / mean KS:
+#   synthcity default MLP (3 x 256, lr 2e-3): 0.1435 / 0.0495
+#   4 x 1024, lr 1e-3 (chosen):               0.0983 / 0.0419
+#   4 x 1024, lr 4.7e-4 (TabDDPM paper):      0.1046 / 0.0431
+# ``scripts/kaggle_tabddpm.py pull`` reports the same diagnostics per cohort.
 GENERATOR_SETTINGS: dict[str, dict] = {
     "tabddpm": {
         "batch_size": 1024,
