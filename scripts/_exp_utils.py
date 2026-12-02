@@ -9,13 +9,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from tabular_polygraph.dataset import load_dataset
 from tabular_polygraph.fidelity.hif.orchestrator import hif_score
@@ -397,200 +395,79 @@ def rule_mask(
     return result.get("row_violation_mask", np.zeros(len(synthetic)))
 
 
-def _utility_feature_frame(
-    real: pd.DataFrame,
-    syn: pd.DataFrame,
-    target: str,
-    max_unique_share: float = 0.5,
-) -> tuple[pd.DataFrame, pd.DataFrame, list[str]]:
-    """Build a feature set: numeric features + one-hot categorical features.
+class UtilityEncoding:
+    """Downstream feature and label encoding, learned from real training rows.
 
-    Categorical columns are one-hot encoded unless they are ID-like (more
-    distinct values than ``max_unique_share`` of the rows).  A fixed level cap
-    is unstable: Census ``state`` has 51 levels, so a cap of 50 kept or
-    dropped it depending on which states a seed's sample contained.
+    Numeric columns are used as they are.  Categorical columns are one-hot
+    encoded with the levels seen in the real training rows (a level they never
+    show encodes as all zeros), unless they are ID-like (more distinct values
+    than ``max_unique_share`` of the rows).  A fixed level cap is unstable:
+    Census ``state`` has 51 levels, so a cap of 50 kept or dropped it depending
+    on which states a seed's sample contained.
+
+    Labels: a numeric target with more than two values is split at the
+    training median; a categorical target is coded by its training
+    categories, with -1 for a label the training rows never show.
+
+    The same instance encodes the real training, synthetic and real test
+    frames, so all three share one feature space.
     """
-    num_cols = [c for c in real.columns if pd.api.types.is_numeric_dtype(real[c])]
-    cat_cols = [c for c in real.columns if not pd.api.types.is_numeric_dtype(real[c])]
 
-    real_util = real.copy()
-    syn_util = syn.copy()
-    encoded_cols: list[str] = []
-
-    for col in cat_cols:
-        if col == target or col not in syn.columns:
-            continue
-        if real[col].nunique() > max_unique_share * len(real):
-            continue
-        dummies = pd.get_dummies(real[col], prefix=f"ohe__{col}").astype(float)
-        real_util = pd.concat([real_util, dummies], axis=1)
-        syn_dummies = pd.get_dummies(syn[col], prefix=f"ohe__{col}").astype(float)
-        for d_col in dummies.columns:
-            if d_col in syn_dummies.columns:
-                syn_util[d_col] = syn_dummies[d_col]
-            else:
-                syn_util[d_col] = 0.0
-        encoded_cols.extend(dummies.columns)
-
-    feature_cols = [
-        c for c in num_cols if c != target and c in syn.columns
-    ] + encoded_cols
-    return real_util, syn_util, feature_cols
-
-
-def utility_metrics(
-    real: pd.DataFrame,
-    syn: pd.DataFrame,
-    target: str,
-    seed: int = 42,
-) -> dict:
-    """TSTR: train a Random Forest on synthetic, evaluate on a real holdout.
-
-    Continuous targets are discretized to a binary median split, matching the
-    protocol used by the significance/ablation experiments.
-    """
-    if target not in real.columns or target not in syn.columns:
-        return {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
-
-    real_util, syn_util, feature_cols = _utility_feature_frame(real, syn, target)
-    if len(feature_cols) < 1:
-        return {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
-
-    u_real = real_util.copy()
-    u_syn = syn_util.copy()
-    if pd.api.types.is_numeric_dtype(u_real[target]) and u_real[target].nunique() > 2:
-        m = u_real[target].median()
-        u_real[target] = (u_real[target] > m).astype(int)
-        u_syn[target] = (u_syn[target] > m).astype(int)
-    elif not pd.api.types.is_numeric_dtype(u_real[target]):
-        cats = u_real[target].astype("category").cat.categories.tolist()
-        u_real[target] = u_real[target].map({c: i for i, c in enumerate(cats)})
-        u_syn[target] = u_syn[target].map({c: i for i, c in enumerate(cats)}).fillna(-1)
-
-    if u_real[target].nunique() < 2:
-        return {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
-
-    X_real = u_real[feature_cols]
-    y_real = u_real[target].astype(int)
-    X_syn = u_syn[feature_cols]
-    y_syn = u_syn[target].astype(int)
-
-    if len(u_syn) < 10:
-        return {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
-
-    X_tr, X_test, y_tr, y_test = train_test_split(
-        X_real, y_real, test_size=0.3, random_state=seed
-    )
-
-    pipe = Pipeline(
-        [
-            (
-                "prep",
-                ColumnTransformer(
-                    [
-                        (
-                            "num",
-                            Pipeline(
-                                [
-                                    ("imputer", SimpleImputer(strategy="median")),
-                                    ("scaler", StandardScaler()),
-                                ]
-                            ),
-                            [
-                                c
-                                for c in feature_cols
-                                if pd.api.types.is_numeric_dtype(u_real[c])
-                            ],
-                        ),
-                        (
-                            "cat",
-                            Pipeline(
-                                [
-                                    (
-                                        "imputer",
-                                        SimpleImputer(strategy="most_frequent"),
-                                    ),
-                                    (
-                                        "ohe",
-                                        OneHotEncoder(
-                                            handle_unknown="ignore",
-                                            sparse_output=False,
-                                        ),
-                                    ),
-                                ]
-                            ),
-                            [
-                                c
-                                for c in feature_cols
-                                if not pd.api.types.is_numeric_dtype(u_real[c])
-                            ],
-                        ),
-                    ]
-                ),
-            ),
-            ("clf", RandomForestClassifier(n_estimators=100, random_state=seed)),
+    def __init__(
+        self,
+        train_real: pd.DataFrame,
+        synthetic: pd.DataFrame,
+        target: str,
+        max_unique_share: float = 0.5,
+    ) -> None:
+        shared = [
+            c for c in train_real.columns if c != target and c in synthetic.columns
         ]
-    )
-    pipe.fit(X_syn, y_syn)
-    preds = pipe.predict(X_test)
-    f1 = float(f1_score(y_test, preds, average="macro", zero_division=0.0))
-    acc = float(accuracy_score(y_test, preds))
-
-    trr_pipe = Pipeline(
-        [
-            (
-                "prep",
-                ColumnTransformer(
-                    [
-                        (
-                            "num",
-                            Pipeline(
-                                [
-                                    ("imputer", SimpleImputer(strategy="median")),
-                                    ("scaler", StandardScaler()),
-                                ]
-                            ),
-                            [
-                                c
-                                for c in feature_cols
-                                if pd.api.types.is_numeric_dtype(u_real[c])
-                            ],
-                        ),
-                        (
-                            "cat",
-                            Pipeline(
-                                [
-                                    (
-                                        "imputer",
-                                        SimpleImputer(strategy="most_frequent"),
-                                    ),
-                                    (
-                                        "ohe",
-                                        OneHotEncoder(
-                                            handle_unknown="ignore",
-                                            sparse_output=False,
-                                        ),
-                                    ),
-                                ]
-                            ),
-                            [
-                                c
-                                for c in feature_cols
-                                if not pd.api.types.is_numeric_dtype(u_real[c])
-                            ],
-                        ),
-                    ]
-                ),
-            ),
-            ("clf", RandomForestClassifier(n_estimators=100, random_state=seed)),
+        self.target = target
+        self.numeric = [
+            c for c in shared if pd.api.types.is_numeric_dtype(train_real[c])
         ]
-    )
-    trr_pipe.fit(X_tr, y_tr)
-    trr = float(
-        f1_score(y_test, trr_pipe.predict(X_test), average="macro", zero_division=0.0)
-    )
+        self.levels = {
+            c: sorted(train_real[c].dropna().unique().tolist(), key=str)
+            for c in shared
+            if c not in self.numeric
+            and train_real[c].nunique() <= max_unique_share * len(train_real)
+        }
+        labels = train_real[target]
+        self.median = (
+            float(labels.median())
+            if pd.api.types.is_numeric_dtype(labels) and labels.nunique() > 2
+            else None
+        )
+        self.classes = (
+            None
+            if pd.api.types.is_numeric_dtype(labels)
+            else labels.astype("category").cat.categories.tolist()
+        )
 
-    return {"f1": f1, "accuracy": acc, "trr": trr}
+    @property
+    def feature_names(self) -> list[str]:
+        return self.numeric + [
+            f"ohe__{col}_{level}"
+            for col, levels in self.levels.items()
+            for level in levels
+        ]
+
+    def features(self, frame: pd.DataFrame) -> pd.DataFrame:
+        columns = {c: frame[c].astype(float) for c in self.numeric}
+        for col, levels in self.levels.items():
+            for level in levels:
+                columns[f"ohe__{col}_{level}"] = (frame[col] == level).astype(float)
+        return pd.DataFrame(columns, index=frame.index)[self.feature_names]
+
+    def labels(self, frame: pd.DataFrame) -> pd.Series:
+        y = frame[self.target]
+        if self.median is not None:
+            return (y > self.median).astype(int)
+        if self.classes is not None:
+            index = {label: i for i, label in enumerate(self.classes)}
+            return y.map(index).fillna(-1).astype(int)
+        return y.astype(int)
 
 
 def utility_metrics_on_holdout(
@@ -600,109 +477,41 @@ def utility_metrics_on_holdout(
     target: str,
     seed: int = 42,
 ) -> dict:
-    """Leakage-free TSTR evaluation on a real test set held out in advance.
+    """Leakage-free TSTR: train a random forest on ``synthetic``, evaluate on
+    ``test_real``.
 
     The caller must ensure that ``test_real`` was split from the real cohort
-    before fitting the generator or HIF.  Feature categories and target
-    transformations are learned from ``train_real`` only.
+    before the generator or any filter was fitted.  Feature levels and the
+    label encoding come from ``train_real`` only (``UtilityEncoding``).
+    Returns macro F1 and accuracy, NaN when the task is undefined (target
+    missing, fewer than 10 synthetic rows, no features, one synthetic class).
     """
+    undefined = {"f1": np.nan, "accuracy": np.nan}
     frames = (train_real, synthetic, test_real)
     if any(target not in frame.columns for frame in frames) or len(synthetic) < 10:
-        return {"f1": np.nan, "accuracy": np.nan}
+        return undefined
 
-    train_util, syn_util, feature_cols = _utility_feature_frame(
-        train_real, synthetic, target
-    )
-    if not feature_cols:
-        return {"f1": np.nan, "accuracy": np.nan}
+    encoding = UtilityEncoding(train_real, synthetic, target)
+    if not encoding.feature_names:
+        return undefined
+    y_syn = encoding.labels(synthetic)
+    y_test = encoding.labels(test_real)
+    known = (y_test >= 0).to_numpy()
+    if y_syn.nunique() < 2 or not known.any():
+        return undefined
 
-    test_util = test_real.copy()
-    categorical_features = [
-        col
-        for col in train_real.columns
-        if not pd.api.types.is_numeric_dtype(train_real[col])
-        and col != target
-        and col in synthetic.columns
-        and train_real[col].nunique() <= 50
-    ]
-    for col in categorical_features:
-        train_dummies = pd.get_dummies(train_real[col], prefix=f"ohe__{col}").astype(
-            float
-        )
-        test_dummies = pd.get_dummies(test_real[col], prefix=f"ohe__{col}").astype(
-            float
-        )
-        for dummy_col in train_dummies.columns:
-            test_util[dummy_col] = test_dummies.get(dummy_col, 0.0)
-
-    def encode_target(frame: pd.DataFrame) -> pd.Series:
-        if (
-            pd.api.types.is_numeric_dtype(train_real[target])
-            and train_real[target].nunique() > 2
-        ):
-            return (frame[target] > train_real[target].median()).astype(int)
-        if not pd.api.types.is_numeric_dtype(train_real[target]):
-            categories = train_real[target].astype("category").cat.categories
-            category_map = {
-                category: index for index, category in enumerate(categories)
-            }
-            return frame[target].map(category_map).fillna(-1).astype(int)
-        return frame[target].astype(int)
-
-    y_syn = encode_target(syn_util)
-    y_test = encode_target(test_util)
-    valid_test = y_test >= 0
-    if y_syn.nunique() < 2 or not valid_test.any():
-        return {"f1": np.nan, "accuracy": np.nan}
-
-    numeric_features = [
-        col for col in feature_cols if pd.api.types.is_numeric_dtype(train_util[col])
-    ]
-    categorical_model_features = [
-        col for col in feature_cols if col not in numeric_features
-    ]
-    preprocessor = ColumnTransformer(
-        [
-            (
-                "num",
-                Pipeline(
-                    [
-                        ("imputer", SimpleImputer(strategy="median")),
-                        ("scaler", StandardScaler()),
-                    ]
-                ),
-                numeric_features,
-            ),
-            (
-                "cat",
-                Pipeline(
-                    [
-                        ("imputer", SimpleImputer(strategy="most_frequent")),
-                        (
-                            "ohe",
-                            OneHotEncoder(handle_unknown="ignore", sparse_output=False),
-                        ),
-                    ]
-                ),
-                categorical_model_features,
-            ),
-        ]
-    )
     model = Pipeline(
         [
-            ("prep", preprocessor),
+            ("imputer", SimpleImputer(strategy="median", keep_empty_features=True)),
             ("clf", RandomForestClassifier(n_estimators=100, random_state=seed)),
         ]
     )
-    model.fit(syn_util[feature_cols], y_syn)
-    predictions = model.predict(test_util.loc[valid_test, feature_cols])
+    model.fit(encoding.features(synthetic), y_syn)
+    predictions = model.predict(encoding.features(test_real)[known])
+    y_true = y_test[known]
     return {
-        "f1": float(
-            f1_score(
-                y_test.loc[valid_test], predictions, average="macro", zero_division=0.0
-            )
-        ),
-        "accuracy": float(accuracy_score(y_test.loc[valid_test], predictions)),
+        "f1": float(f1_score(y_true, predictions, average="macro", zero_division=0.0)),
+        "accuracy": float(accuracy_score(y_true, predictions)),
     }
 
 

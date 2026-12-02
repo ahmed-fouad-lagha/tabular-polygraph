@@ -187,6 +187,15 @@
   sampled row.  The ablation no longer turns a failed configuration into a
   NaN row; the error propagates.  Script 10's summary now pairs the full and
   filtered F1 by seed (a missing filtered F1 used to misalign the arms).
+- The overlapping-cohort utility helper (`utility_metrics`, which split the
+  same real rows the generator and HIF were fitted on) is removed.
+  Downstream features and labels are encoded by one `UtilityEncoding`,
+  learned from the real training rows and applied to the training,
+  synthetic and test frames alike.  Before, the training and test frames
+  were encoded by two different rules (an ID-like share vs. a 50-level cap),
+  so the 51-level Census `state` column existed in training but not in test
+  and every Census utility cell raised `KeyError`.  The label-noise baseline
+  (script 22) uses the same encoding.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version
