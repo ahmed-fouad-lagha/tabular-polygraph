@@ -8,14 +8,24 @@ not tracked.
 
 | Script | Files |
 |---|---|
+| 02 HIF calibration under corruption | `hif_calibration_<strategy>_<dataset>.csv`, `_summary.csv`, `_monotonicity.csv` |
 | 03 cross-architecture benchmark | `full_benchmark.csv`, `full_benchmark_errors.csv` (failed cells, retried on rerun), `full_benchmark_summary.csv` |
-| 05 error detection, all methods at one false-rejection rate | `detection_<dataset>_raw.csv`, `_summary.csv`, `_genuine_frr.csv` |
+| 05 error detection, all methods at one false-rejection rate | `detection_<dataset>_raw.csv`, `_summary.csv`, `_genuine_frr.csv`, `_genuine_frr_summary.csv` |
 | 06 component and aggregator ablation | `ablation_detection_<dataset>_*.csv`, `ablation_utility_<dataset>_<generator>_*.csv` |
+| 07 hyperparameter sensitivity | `hyperparameter_sensitivity_raw.csv`, `hyperparameter_sensitivity.csv` |
 | 09 identity-violating rows per method | `identity_verification_raw.csv`, `_summary.csv` |
+| 14 real-data reference (Table 1) | `real_data_reference_raw.csv`, `real_data_reference.csv` |
+| 17 stock SDV audit | `stock_sdv_audit_raw.csv`, `stock_sdv_audit_summary.csv` |
 | 18 representation drift | `representation_drift_raw.csv`, `_groups.csv`, `_summary.csv` |
 | 19-22 leakage-free utility | `leakage_free/` |
 | 23 rule calibration | `rule_calibration_raw.csv`, `_rules.csv`, `_summary.csv`, `_check.csv` |
 | 24 generator convergence check | `generator_convergence.csv` |
+
+Every `_summary` table (and `hyperparameter_sensitivity.csv`,
+`real_data_reference.csv`) gives, per metric, the mean over seeds with its
+standard error and 95% t-interval (`_mean`, `_sem`, `_ci_low`, `_ci_high`;
+`seed_summary` in `scripts/_exp_utils.py`).  Paired differences (10, 15,
+19-22) have their own 95% t-intervals.
 
 Scripts that checkpoint (03, 19-22, 24) resume from the files they find here, so
 a file from another protocol must not be left in place.

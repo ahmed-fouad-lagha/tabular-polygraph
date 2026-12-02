@@ -48,7 +48,7 @@ from _detection import (
     hif_outputs,
     split_real,
 )
-from _exp_utils import BENCHMARK_DATASETS, N_SEEDS, full_cohort
+from _exp_utils import BENCHMARK_DATASETS, N_SEEDS, full_cohort, seed_summary
 from tabular_polygraph.fidelity.hif.auditor import HIFAuditor
 from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
 
@@ -146,12 +146,12 @@ def main() -> None:
     raw.to_csv(out_dir / "rule_calibration_raw.csv", index=False)
     rules.to_csv(out_dir / "rule_calibration_rules.csv", index=False)
     metrics = [c for c in raw.columns if c not in ("dataset", "seed", "penalty")]
-    summary = raw.groupby(["dataset", "penalty"], sort=False)[metrics].mean().round(4)
-    summary.reset_index().to_csv(out_dir / "rule_calibration_summary.csv", index=False)
+    summary = seed_summary(raw, ["dataset", "penalty"], metrics)
+    summary.to_csv(out_dir / "rule_calibration_summary.csv", index=False)
     check = calibration_check(rules)
     check.to_csv(out_dir / "rule_calibration_check.csv", index=False)
     with pd.option_context("display.width", 200):
-        print(summary.to_string())
+        print(summary.to_string(index=False))
         print(check.to_string(index=False))
 
 

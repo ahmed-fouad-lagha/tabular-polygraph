@@ -45,7 +45,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # ruff: noqa: E402
 from _baselines.rules import RELATIVE_TOLERANCE, RULE_SETS
 from _detection import Methods
-from _exp_utils import IDENTITY_DATASETS, N_SEEDS, benchmark_cohort, generate
+from _exp_utils import (
+    IDENTITY_DATASETS,
+    N_SEEDS,
+    benchmark_cohort,
+    generate,
+    seed_summary,
+)
 
 GENERATORS = ["gaussian", "vine", "ctgan", "tvae", "tabddpm"]
 CALIBRATION_FRACTION = 0.2
@@ -126,15 +132,7 @@ def summarize(raw: pd.DataFrame) -> pd.DataFrame:
         "roc_auc",
         "spearman_severity",
     ]
-    grouped = raw.groupby(["dataset", "generator", "method"], sort=False)[metrics]
-    return (
-        pd.concat(
-            [grouped.mean().add_suffix("_mean"), grouped.sem().add_suffix("_sem")],
-            axis=1,
-        )
-        .round(4)
-        .reset_index()
-    )
+    return seed_summary(raw, ["dataset", "generator", "method"], metrics)
 
 
 def main() -> None:

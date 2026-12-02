@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, f1_score
@@ -661,3 +662,32 @@ def aggregate_metrics(
         value = coverage.get(key)
         out[key] = np.nan if value is None else value
     return out
+
+
+SPREAD_COLUMNS = ("mean", "sem", "ci_low", "ci_high")
+
+
+def seed_summary(
+    frame: pd.DataFrame, keys: list[str], metrics: list[str], decimals: int = 4
+) -> pd.DataFrame:
+    """Mean over seeds of each metric, with its standard error and 95%
+    t-interval, per group of ``keys``.
+
+    ``frame`` has one row per seed and group.  For each metric ``m`` the
+    result has ``m_mean``, ``m_sem``, ``m_ci_low`` and ``m_ci_high``.  A seed
+    where a metric is undefined (NaN) is left out of that metric; with fewer
+    than two values the spread is NaN.  The interval is a t-interval: a
+    bootstrap of 5-10 seeds is unreliable.
+    """
+    grouped = frame.groupby(keys, sort=False)[metrics]
+    mean, sem, n = grouped.mean(), grouped.sem(), grouped.count()
+    half = sem * stats.t.ppf(0.975, (n - 1).where(n > 1))
+    parts = {
+        "mean": mean,
+        "sem": sem,
+        "ci_low": mean - half,
+        "ci_high": mean + half,
+    }
+    out = pd.concat([part.add_suffix(f"_{s}") for s, part in parts.items()], axis=1)
+    order = [f"{m}_{s}" for m in metrics for s in SPREAD_COLUMNS]
+    return out[order].round(decimals).reset_index()

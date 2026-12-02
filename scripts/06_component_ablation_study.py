@@ -55,6 +55,7 @@ from _exp_utils import (
     full_cohort,
     generate,
     random_filter_utility,
+    seed_summary,
     utility_cohort,
     utility_metrics_on_holdout,
 )
@@ -161,18 +162,6 @@ def utility_seed(dataset: str, n_rows: int, seed: int, generator: str):
     return rows
 
 
-def summarize(raw: pd.DataFrame, keys: list[str], metrics: list[str]) -> pd.DataFrame:
-    grouped = raw.groupby(keys, sort=False)[metrics]
-    return (
-        pd.concat(
-            [grouped.mean().add_suffix("_mean"), grouped.sem().add_suffix("_sem")],
-            axis=1,
-        )
-        .round(4)
-        .reset_index()
-    )
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument("--dataset", default="census_acs")
@@ -218,7 +207,7 @@ def main() -> None:
             )
             if c in raw
         ]
-        summarize(raw, ["corruption", "level", "variant"], metrics).to_csv(
+        seed_summary(raw, ["corruption", "level", "variant"], metrics).to_csv(
             f"{stem}_summary.csv", index=False
         )
 
@@ -236,7 +225,7 @@ def main() -> None:
         raw["delta_vs_full"] = raw["f1_hif"] - raw["f1_full"]
         stem = out_dir / f"ablation_utility_{args.dataset}_{args.generator}"
         raw.to_csv(f"{stem}_raw.csv", index=False)
-        summary = summarize(
+        summary = seed_summary(
             raw,
             ["variant"],
             [

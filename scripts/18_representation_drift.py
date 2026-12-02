@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _detection import TARGET_FRR, hif_outputs
-from _exp_utils import N_SEEDS, benchmark_cohort, generate
+from _exp_utils import N_SEEDS, benchmark_cohort, generate, seed_summary
 from tabular_polygraph.fidelity.hif.auditor import HIFAuditor
 from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
 
@@ -121,7 +121,7 @@ def run_seed(dataset: str, generator: str, seed: int, n_rows: int) -> list[dict]
 
 def attribute_summary(raw: pd.DataFrame) -> pd.DataFrame:
     """Per attribute and seed: gaps over groups with at least MIN_GROUP rows,
-    then averaged over seeds."""
+    then their mean over seeds with standard error and 95% interval."""
 
     def gaps(g: pd.DataFrame) -> pd.Series:
         syn = g[g["n_synthetic"] >= MIN_GROUP]
@@ -140,10 +140,13 @@ def attribute_summary(raw: pd.DataFrame) -> pd.DataFrame:
         )
 
     keys = ["dataset", "generator", "attribute"]
-    per_seed = raw.groupby([*keys, "seed"], sort=False).apply(
-        gaps, include_groups=False
+    per_seed = (
+        raw.groupby([*keys, "seed"], sort=False)
+        .apply(gaps, include_groups=False)
+        .reset_index()
     )
-    return per_seed.groupby(level=keys, sort=False).mean().round(4).reset_index()
+    metrics = [c for c in per_seed.columns if c not in (*keys, "seed")]
+    return seed_summary(per_seed, keys, metrics)
 
 
 def main() -> None:
@@ -165,13 +168,11 @@ def main() -> None:
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     raw.to_csv(out_dir / "representation_drift_raw.csv", index=False)
-    groups = (
-        raw.groupby(["dataset", "generator", "attribute", "group"], sort=False)
-        .mean(numeric_only=True)
-        .drop(columns="seed")
-        .round(4)
-        .reset_index()
-    )
+    group_keys = ["dataset", "generator", "attribute", "group"]
+    group_metrics = [
+        c for c in raw.select_dtypes("number").columns if c not in (*group_keys, "seed")
+    ]
+    groups = seed_summary(raw, group_keys, group_metrics)
     groups.to_csv(out_dir / "representation_drift_groups.csv", index=False)
     summary = attribute_summary(raw)
     summary.to_csv(out_dir / "representation_drift_summary.csv", index=False)
