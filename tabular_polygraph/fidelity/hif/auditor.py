@@ -39,6 +39,7 @@ from .nic import NeighborInvariantContinuity
 from .rules import (
     attach_holdout_confidence,
     mine_implication_rules,
+    rule_match_matrices,
     rule_surprise_penalties,
 )
 from .sentinel import LogicalSentinelEnsemble, ManifoldEncoder
@@ -395,6 +396,37 @@ class HIFAuditor:
             "ablation_mode": cfg.ablation_mode,
             "aggregation": cfg.aggregation,
         }
+
+    def rule_statistics(self, rows: pd.DataFrame) -> pd.DataFrame:
+        """Each mined rule's mining statistics and its record on ``rows``.
+
+        Columns: the rule, its support and confidence on the mining rows, its
+        held-out confidence (the one its penalty uses), and on ``rows``: how
+        many match its antecedent, how many of those violate it, and the
+        resulting empirical confidence.  On fresh genuine rows this checks
+        whether the held-out confidence is calibrated.
+        """
+        if not self._is_fitted:
+            raise RuntimeError("HIFAuditor must be fitted before rule_statistics().")
+        canonical = self._canonical(self._bin(rows))
+        matched, violated = rule_match_matrices(self.rules, canonical)
+        out = []
+        for j, rule in enumerate(self.rules):
+            m, v = int(matched[:, j].sum()), int(violated[:, j].sum())
+            out.append(
+                {
+                    "antecedent": rule["antecedent_repr"],
+                    "consequent": f"{rule['consequent_feature']}={rule['consequent_value']}",
+                    "support": rule["support"],
+                    "confidence": rule["confidence"],
+                    "holdout_confidence": rule.get("holdout_confidence", np.nan),
+                    "holdout_matches": rule.get("holdout_matches", np.nan),
+                    "matches": m,
+                    "violations": v,
+                    "empirical_confidence": 1.0 - v / m if m else np.nan,
+                }
+            )
+        return pd.DataFrame(out)
 
     def _rule_diagnostics(
         self, binned: pd.DataFrame, violated: np.ndarray
