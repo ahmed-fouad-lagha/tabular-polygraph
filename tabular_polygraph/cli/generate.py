@@ -15,6 +15,14 @@ from tabular_polygraph._utils import set_seed
 from .utils import C, _c, bar, err, header, info, ok, pct, section, warn
 
 
+def _reject_epochs_for_tabddpm(epochs: int | None) -> None:
+    if epochs is not None:
+        raise SystemExit(
+            "--epochs applies to CTGAN and TVAE; TabDDPM trains for a fixed "
+            "number of gradient steps (TabDDPMGenerator(steps=...))."
+        )
+
+
 def _prepare_generate_request(args):
     input_file = getattr(args, "input", None)
     dataset_id = getattr(args, "dataset", None)
@@ -76,11 +84,12 @@ def _fit_custom_input_generator(
             warn(w_msg)
 
     gen_kwargs: dict[str, Any] = {"verbose": verbose}
-    if epochs is not None:
-        gen_kwargs["epochs"] = epochs
     if generator_type == "tabddpm":
-        # Trains in a subprocess, so the parent's global seed does not apply.
+        _reject_epochs_for_tabddpm(epochs)
+        # TabDDPM seeds its own torch RNG instead of using the global seed.
         gen_kwargs["seed"] = seed
+    elif epochs is not None:
+        gen_kwargs["epochs"] = epochs
 
     gen = _create_generator_instance(
         _resolve_generator_type(input_file, generator_type), **gen_kwargs
@@ -116,11 +125,12 @@ def _fit_generate_generator(
 
             assert dataset_id is not None  # guarded by _prepare_generate_request
             gen_kwargs: dict[str, Any] = {"verbose": not getattr(args, "quiet", False)}
-            if getattr(args, "epochs", None) is not None:
-                gen_kwargs["epochs"] = args.epochs
             if args.generator == "tabddpm":
-                # Trains in a subprocess; pass the seed explicitly.
+                _reject_epochs_for_tabddpm(getattr(args, "epochs", None))
+                # TabDDPM seeds its own torch RNG instead of using the global seed.
                 gen_kwargs["seed"] = args.seed
+            elif getattr(args, "epochs", None) is not None:
+                gen_kwargs["epochs"] = args.epochs
             gen, seed_df, gen_type = _load_generator(
                 dataset_id,
                 args.generator,

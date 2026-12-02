@@ -31,7 +31,6 @@ from tabular_polygraph.generators import (
     TVAEGenerator,
     VineCopulaGenerator,
 )
-from tabular_polygraph.generators.tabddpm import TABDDPM_PYTHON_ENV
 
 GENERATORS = {
     "gaussian": GaussianCopulaGenerator,
@@ -42,7 +41,6 @@ GENERATORS = {
     "tvae": TVAEGenerator,
     "tabddpm": TabDDPMGenerator,
 }
-# Neural generators take an ``epochs`` budget (for TabDDPM: synthcity n_iter).
 # Benchmark datasets (all are audited).
 BENCHMARK_DATASETS: tuple[str, ...] = (
     "adult",
@@ -71,12 +69,17 @@ UTILITY_TARGETS: dict[str, tuple[str, str]] = {
 N_SEEDS = 5
 N_SEEDS_PAIRED = 10
 IDENTITY_DATASETS: tuple[str, ...] = ("online_purchases", "supermarket_sales")
-NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
-# Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.
-# TabDDPM: synthcity's quantile encoder and batch size, with the denoising MLP
-# sized as in the original TabDDPM paper (4 x 1024) and lr 1e-3.  Chosen on
-# Credit (2,000 rows, seed 42, 30k steps, Kaggle T4) among three candidates;
-# share of continuous values at the real min/max (real: 0.0945) / mean KS:
+# CTGAN and TVAE take an ``epochs`` budget; TabDDPM's budget is its
+# ``steps`` setting (gradient steps).
+EPOCH_GENERATORS = {"ctgan", "tvae"}
+# Fixed generator settings; part of the synthetic-cache key.
+# TabDDPM: 30k gradient steps as in the TabDDPM paper (synthcity's default of
+# 1000 epochs is only ~2,000 steps on a 2,000-row table: the noise predictor
+# is undertrained and reverse diffusion diverges), batch 1024, and the
+# denoising MLP sized as in the original TabDDPM configurations (4 x 1024).
+# lr chosen on Credit (2,000 rows, seed 42, 30k steps, Kaggle T4, synthcity
+# 0.2.12 implementation) among three candidates; share of continuous values
+# at the real min/max (real: 0.0945) / mean KS:
 #   synthcity default MLP (3 x 256, lr 2e-3): 0.1435 / 0.0495
 #   4 x 1024, lr 1e-3 (chosen):               0.0983 / 0.0419
 #   4 x 1024, lr 4.7e-4:                      0.1046 / 0.0431
@@ -84,26 +87,15 @@ NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
 # ``scripts/kaggle_tabddpm.py pull`` reports the same diagnostics per cohort.
 GENERATOR_SETTINGS: dict[str, dict] = {
     "tabddpm": {
+        "steps": 30_000,
         "batch_size": 1024,
-        "encoder": "quantile",
         "lr": 1e-3,
+        "weight_decay": 1e-4,
+        "num_timesteps": 1000,
         "hidden_layers": 4,
         "hidden_units": 1024,
     },
 }
-# TabDDPM budget in gradient steps.  synthcity's ``n_iter`` counts epochs, so
-# its default (1000) is only ~2,000 steps on a 2,000-row table: the noise
-# predictor is undertrained and reverse diffusion diverges (values explode and
-# are clipped to the column min/max).  30k steps, as in the TabDDPM paper,
-# converges on Credit (values at min/max 9.8% vs 9.5% real, mean KS 0.042).
-TABDDPM_TRAIN_STEPS = 30_000
-
-# The experiments use the repository-local TabDDPM environment unless the
-# caller points TP_TABDDPM_PYTHON elsewhere (see scripts/setup_tabddpm_env.sh).
-os.environ.setdefault(
-    TABDDPM_PYTHON_ENV,
-    str(Path(__file__).resolve().parents[1] / ".venv-tabddpm" / "bin" / "python"),
-)
 
 # CTGAN/TVAE training budget (the CTGAN/SDV default).  Loss traces are written
 # next to the cached samples so convergence can be checked.
@@ -147,24 +139,13 @@ def load_real(dataset_id: str, n: int = 2000, seed: int = 42) -> pd.DataFrame:
     return real.reset_index(drop=True)
 
 
-def tabddpm_epochs(n_train: int, steps: int = TABDDPM_TRAIN_STEPS) -> int:
-    """synthcity epochs (``n_iter``) giving at least ``steps`` gradient steps."""
-    batch = GENERATOR_SETTINGS["tabddpm"]["batch_size"]
-    batches_per_epoch = max(1, -(-n_train // batch))
-    return -(-steps // batches_per_epoch)
-
-
 def generator_epochs(
     generator: str, n_train: int, epochs: int | None = None
 ) -> int | None:
-    """Training budget used for ``generator`` (None for non-neural ones)."""
-    if generator not in NEURAL_GENERATORS:
+    """Epoch budget of ``generator`` (None for generators without one)."""
+    if generator not in EPOCH_GENERATORS:
         return None
-    if epochs is not None:
-        return epochs
-    if generator == "tabddpm":
-        return tabddpm_epochs(n_train)
-    return DEFAULT_GENERATOR_EPOCHS
+    return DEFAULT_GENERATOR_EPOCHS if epochs is None else epochs
 
 
 def cohort_cache_path(
@@ -191,20 +172,13 @@ _GENERATOR_LIBRARIES: dict[str, tuple[str, ...]] = {
     "vine": ("pyvinecopulib", "numpy"),
     "ctgan": ("sdv", "ctgan", "torch", "rdt"),
     "tvae": ("sdv", "ctgan", "torch", "rdt"),
+    "tabddpm": ("torch", "numpy", "scikit-learn"),
 }
-_TABDDPM_LOCK = Path(__file__).resolve().parents[1] / "requirements-tabddpm.lock"
 
 
 def _library_versions(generator: str) -> dict[str, str]:
     from importlib.metadata import PackageNotFoundError, version
 
-    if generator == "tabddpm":  # runs in its own environment: read its lock
-        pins = {}
-        for line in _TABDDPM_LOCK.read_text().splitlines():
-            name, sep, ver = line.partition("==")
-            if sep and name in ("synthcity", "torch", "numpy", "pandas"):
-                pins[name] = ver.split("+")[0]  # CPU and CUDA builds alike
-        return pins
     out = {}
     for lib in _GENERATOR_LIBRARIES.get(generator, ()):
         try:
@@ -224,7 +198,7 @@ def _code_fingerprint(generator: str) -> str:
         Path(inspect.getsourcefile(BaseGenerator)),
     }
     if generator == "tabddpm":
-        files.add(Path(inspect.getsourcefile(cls)).with_name("_tabddpm_runner.py"))
+        files.add(Path(inspect.getsourcefile(cls)).with_name("_tabddpm_model.py"))
     h = hashlib.sha256()
     for f in sorted(files):
         h.update(f.name.encode())
@@ -285,10 +259,11 @@ def generate(
     """Fit a generator on ``real`` and draw ``n`` synthetic rows (no syn_id).
 
     Seeds the global RNG *before fitting* so stochastic generators train
-    deterministically for a given ``seed``.  Neural generators use
-    ``generator_epochs`` (CTGAN/TVAE: ``DEFAULT_GENERATOR_EPOCHS``; TabDDPM:
-    ``TABDDPM_TRAIN_STEPS`` gradient steps) unless ``epochs`` is given.  Results are cached
-    on disk (see ``SYNTH_CACHE_DIR``) together with the training-loss trace.
+    deterministically for a given ``seed`` (TabDDPM is also given ``seed``
+    and seeds its own torch RNG).  CTGAN and TVAE train for
+    ``DEFAULT_GENERATOR_EPOCHS`` unless ``epochs`` is given; TabDDPM for its
+    ``steps`` setting.  Results are cached on disk (see ``SYNTH_CACHE_DIR``)
+    together with the training-loss trace.
     """
     from tabular_polygraph._utils import set_seed
 

@@ -61,17 +61,14 @@ To reproduce the experiments exactly, use the locked environment (`uv sync`, see
 `uv.lock`). The experiment scripts live in `scripts/`; generated cohorts are cached
 in `data/synthetic_cache/` so each generator is trained once per dataset and seed.
 
-### Optional: TabDDPM
+### Optional generators
 
-TabDDPM is provided through [synthcity](https://github.com/vanderschaarlab/synthcity),
-which pins torch 2.2 and therefore runs in a separate environment:
-
-```bash
-scripts/setup_tabddpm_env.sh            # creates .venv-tabddpm/ from requirements-tabddpm.lock
-export TP_TABDDPM_PYTHON=$PWD/.venv-tabddpm/bin/python
-```
-
-The experiment scripts pick up `.venv-tabddpm/` automatically.
+CTGAN, TVAE, TabDDPM and the vine copula are optional extras, e.g.
+`pip install -e ".[ctgan,tvae,tabddpm,vine]"`.  TabDDPM (Kotelnikov et al., 2023)
+is part of the package and needs only torch; it uses a GPU when one is available.
+Its model is ported from [synthcity](https://github.com/vanderschaarlab/synthcity)
+0.2.12 (Apache-2.0) and checked against it in
+`tests/generators/test_tabddpm_parity.py`.
 
 ## Quick Start
 

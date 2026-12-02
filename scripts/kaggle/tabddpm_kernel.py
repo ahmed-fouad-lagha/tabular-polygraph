@@ -1,13 +1,15 @@
 """Kaggle GPU job: train TabDDPM cohorts prepared by ``scripts/kaggle_tabddpm.py``.
 
 Runs as a private Kaggle script kernel with GPU and internet enabled.  It
-installs the locked TabDDPM environment (``requirements-tabddpm-gpu.lock``,
-resolved from the same requirements as the local CPU lock, with CUDA torch)
-into a virtual environment and calls
-the package's own ``_tabddpm_runner.py`` for every job, i.e. the same code
-path as local runs.  Results are written to ``/kaggle/working/out``.
+installs the bundled wheel of ``tabular_polygraph`` (core dependencies only;
+Kaggle's own CUDA build of torch is used) and runs every job through
+``TabDDPMGenerator.fit`` / ``generate``, i.e. the same code path as local runs.
+Each job runs in a child process pinned to one GPU.  Results go to
+``/kaggle/working/out``: the sample (``<cache_name>``), its loss trace
+(``<cache_name>.loss.csv``) and the fit report with the remote environment
+(``<cache_name>.fit.json``).
 
-This file is copied into the kernel bundle; it uses only the standard library.
+The parent process uses only the standard library.
 """
 
 from __future__ import annotations
@@ -21,10 +23,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-VENV = Path("/tmp/tabddpm-venv")
 OUT = Path("/kaggle/working/out")
-TORCH_CUDA_INDEX = "https://download.pytorch.org/whl/cu121"
-LOCK = "requirements-tabddpm-gpu.lock"
 # Jobs are small and overhead-bound, so several share a GPU; a Kaggle GPU
 # session has 4 CPU cores, hence 2 jobs per GPU on the 2 x T4 machine.
 JOBS_PER_GPU = 2
@@ -46,85 +45,62 @@ def find_bundle() -> Path:
     return hits[0].parent
 
 
-def build_env(bundle: Path) -> Path:
-    sh(sys.executable, "-m", "pip", "install", "-q", "uv")
-    sh("uv", "venv", "-q", "-p", "3.11", str(VENV))
-    sh(
-        "uv",
-        "pip",
-        "sync",
-        "-q",
-        "--python",
-        str(VENV / "bin" / "python"),
-        str(bundle / LOCK),
-        "--extra-index-url",
-        TORCH_CUDA_INDEX,
-        "--index-strategy",
-        "unsafe-best-match",
-    )
-    python = VENV / "bin" / "python"
-    print(
-        sh(
-            str(python),
-            "-c",
-            "import torch; print('torch', torch.__version__, 'cuda', "
-            "torch.cuda.is_available(), torch.cuda.get_device_name(0) "
-            "if torch.cuda.is_available() else '')",
-        ),
-        flush=True,
-    )
-    return python
+def install(bundle: Path) -> None:
+    wheels = sorted(bundle.glob("tabular_polygraph-*.whl"))
+    if len(wheels) != 1:
+        raise SystemExit(f"expected one tabular_polygraph wheel, found {wheels}")
+    sh(sys.executable, "-m", "pip", "install", "-q", str(wheels[0]))
+    print(sh(sys.executable, __file__, "--env"), flush=True)
 
 
-def run_job(job: dict, bundle: Path, python: Path, slots: queue.Queue) -> dict:
-    """Fit and sample one cohort on a free GPU slot (one CPU thread per job)."""
+def environment() -> dict:
+    import numpy
+    import sklearn
+    import torch
+
+    return {
+        "torch": torch.__version__,
+        "cuda": torch.version.cuda,
+        "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+        "numpy": numpy.__version__,
+        "scikit-learn": sklearn.__version__,
+    }
+
+
+def child(job_path: str, bundle: str) -> None:
+    """Fit and sample one job (runs in a process pinned to one GPU)."""
+    import pandas as pd
+
+    from tabular_polygraph.generators import TabDDPMGenerator
+
+    job = json.loads(Path(job_path).read_text())
+    train = pd.read_parquet(Path(bundle) / "jobs" / f"{job['id']}.parquet")
+    gen = TabDDPMGenerator(seed=job["seed"], **job["generator_kwargs"]).fit(train)
+    syn = gen.generate(job["n"], seed=job["seed"]).drop(columns="syn_id")
+    out = OUT / job["cache_name"]
+    syn.to_parquet(out, index=False)
+    gen.loss_values.to_csv(f"{out}.loss.csv", index=False)
+    Path(f"{out}.fit.json").write_text(
+        json.dumps({**gen.fit_info, "environment": environment()}, indent=1)
+    )
+
+
+def run_job(job: dict, bundle: Path, slots: queue.Queue) -> dict:
     gpu = slots.get()
     try:
-        return _run_on_gpu(job, bundle, python, gpu)
+        env = {
+            **os.environ,
+            "CUDA_VISIBLE_DEVICES": str(gpu),
+            "OMP_NUM_THREADS": "1",
+            "MKL_NUM_THREADS": "1",
+        }
+        job_path = Path("/tmp") / f"{job['id']}.json"
+        job_path.write_text(json.dumps(job))
+        t0 = time.time()
+        sh(sys.executable, __file__, "--job", str(job_path), str(bundle), env=env)
+        return {"id": job["id"], "gpu": gpu, "seconds": round(time.time() - t0, 1)}
     finally:
         slots.put(gpu)
-
-
-def _run_on_gpu(job: dict, bundle: Path, python: Path, gpu: int) -> dict:
-    env = {
-        **os.environ,
-        "CUDA_VISIBLE_DEVICES": str(gpu),
-        "OMP_NUM_THREADS": "1",
-        "MKL_NUM_THREADS": "1",
-    }
-    runner = bundle / "_tabddpm_runner.py"
-    model = Path("/tmp") / f"{job['id']}.pkl"
-    out = OUT / job["cache_name"]
-    t0 = time.time()
-    sh(
-        str(python),
-        str(runner),
-        "fit",
-        str(bundle / "jobs" / f"{job['id']}.parquet"),
-        str(model),
-        *job["fit_args"],
-        env=env,
-    )
-    t_fit = time.time() - t0
-    sh(
-        str(python),
-        str(runner),
-        "sample",
-        str(model),
-        str(out),
-        "--n",
-        str(job["n"]),
-        "--seed",
-        str(job["seed"]),
-        env=env,
-    )
-    model.unlink(missing_ok=True)
-    return {
-        "id": job["id"],
-        "gpu": gpu,
-        "fit_seconds": round(t_fit, 1),
-        "total_seconds": round(time.time() - t0, 1),
-    }
 
 
 def gpu_count() -> int:
@@ -137,7 +113,7 @@ def gpu_count() -> int:
 def main() -> None:
     bundle = find_bundle()
     jobs = json.loads((bundle / "jobs.json").read_text())
-    python = build_env(bundle)
+    install(bundle)
     OUT.mkdir(parents=True, exist_ok=True)
     todo = [j for j in jobs if not (OUT / j["cache_name"]).exists()]
     n_gpus = gpu_count()
@@ -150,9 +126,7 @@ def main() -> None:
     timings: list[dict] = []
     failures: list[str] = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {
-            pool.submit(run_job, job, bundle, python, slots): job for job in todo
-        }
+        futures = {pool.submit(run_job, job, bundle, slots): job for job in todo}
         for done, fut in enumerate(as_completed(futures), 1):
             job = futures[fut]
             try:
@@ -168,4 +142,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--job"]:
+        child(sys.argv[2], sys.argv[3])
+    elif sys.argv[1:2] == ["--env"]:
+        print(json.dumps(environment()))
+    else:
+        main()

@@ -77,7 +77,7 @@ def main():
         default="auto",
         choices=["auto", "copula", "ctgan", "tvae", "vine", "tabddpm"],
         metavar="TYPE",
-        help="auto | copula | ctgan | tvae | vine | tabddpm (needs TP_TABDDPM_PYTHON)",
+        help="auto | copula | ctgan | tvae | vine | tabddpm (needs the tabddpm extra)",
     )
     p.add_argument(
         "--fit-rows",
@@ -98,7 +98,7 @@ def main():
         type=int,
         default=None,
         metavar="N",
-        help="Override default training epochs for deep generators",
+        help="Override default training epochs for CTGAN/TVAE",
     )
     p.add_argument(
         "-t",
