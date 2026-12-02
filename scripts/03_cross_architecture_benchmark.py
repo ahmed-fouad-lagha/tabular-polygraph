@@ -27,7 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import (
-    BENCHMARKS,
+    BENCHMARK_DATASETS,
+    UTILITY_TARGETS,
     aggregate_metrics,
     audit_hif,
     full_cohort,
@@ -35,11 +36,18 @@ from _exp_utils import (
     utility_metrics,
 )
 
-DATASETS = BENCHMARKS
+# (dataset, utility target or None, task or None): every benchmark is
+# audited; downstream utility only where the dataset has a genuine target.
+DATASETS = [(ds, *UTILITY_TARGETS.get(ds, (None, None))) for ds in BENCHMARK_DATASETS]
 
 
 def _run_cell(
-    ds_id: str, target: str, task: str, gen_name: str, seed: int, n_rows: int
+    ds_id: str,
+    target: str | None,
+    task: str | None,
+    gen_name: str,
+    seed: int,
+    n_rows: int,
 ) -> dict:
     """Score a single dataset-generator-seed cell (picklable for the pool)."""
     try:
@@ -66,13 +74,17 @@ def _run_cell(
     agg = aggregate_metrics(real, syn, seed)
     hif_res = audit_hif(real, syn, seed=seed)
 
-    util_full = utility_metrics(real, syn, target, seed)
     syn_filtered = syn[~np.asarray(hif_res["row_flags"], dtype=bool)]
-    util_hif = (
-        utility_metrics(real, syn_filtered, target, seed)
-        if len(syn_filtered) > 10
-        else {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
-    )
+    no_utility = {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
+    if target is None:
+        util_full = util_hif = no_utility
+    else:
+        util_full = utility_metrics(real, syn, target, seed)
+        util_hif = (
+            utility_metrics(real, syn_filtered, target, seed)
+            if len(syn_filtered) > 10
+            else no_utility
+        )
     retention = len(syn_filtered) / len(syn) * 100
 
     return {
@@ -124,7 +136,7 @@ def _write_row(csv_path: Path, row: dict) -> None:
 
 
 def run_benchmark(
-    datasets: list[tuple[str, str, str]],
+    datasets: list[tuple[str, str | None, str | None]],
     generator_names: list[str],
     n_seeds: int,
     n_rows: int,

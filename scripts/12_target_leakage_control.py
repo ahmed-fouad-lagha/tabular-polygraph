@@ -4,10 +4,8 @@ Experiment: Target-Leakage Control for HIF Integrity Filtering.
 Q: "Is the downstream utility recovery structural, or is it supervised
     label-noise cleaning in disguise?"
 
-In both configurations that show significant utility recovery, the downstream
-target is itself a top-5 LSE hub (census_acs / household_income;
-online_purchases / item_total).  The HIF filter therefore conditions on the
-label: dropping low-H rows may mechanically drop rows whose target is
+When the downstream target is itself an LSE hub (census_acs /
+household_income), the HIF filter conditions on the label: dropping low-H rows may mechanically drop rows whose target is
 improbable given the features, which a supervised label-cleaning step would
 also do.  A gain obtained that way says nothing about structural integrity.
 
@@ -60,8 +58,6 @@ from tabular_polygraph.fidelity.hif.sentinel import LogicalSentinelEnsemble
 CONFIGS = [
     ("census_acs", "household_income", "ctgan", 2000),
     ("census_acs", "household_income", "vine", 2000),
-    ("online_purchases", "item_total", "ctgan", 664),
-    ("online_purchases", "item_total", "vine", 664),
 ]
 
 ARMS = ("A_published", "B_no_hub", "C_blind")

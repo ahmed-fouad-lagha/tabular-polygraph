@@ -51,18 +51,6 @@ CONFIGS = [
         "target": "household_income",
         "n": 2000,
     },
-    {
-        "dataset": "online_purchases",
-        "generator": "ctgan",
-        "target": "item_total",
-        "n": 664,
-    },
-    {
-        "dataset": "online_purchases",
-        "generator": "vine",
-        "target": "item_total",
-        "n": 664,
-    },
 ]
 
 

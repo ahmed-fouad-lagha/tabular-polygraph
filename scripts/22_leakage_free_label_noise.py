@@ -33,8 +33,6 @@ from _exp_utils import (
 CONFIGS = (
     ("census_acs", "household_income", "ctgan", 2000),
     ("census_acs", "household_income", "vine", 2000),
-    ("online_purchases", "item_total", "ctgan", 664),
-    ("online_purchases", "item_total", "vine", 664),
 )
 
 
