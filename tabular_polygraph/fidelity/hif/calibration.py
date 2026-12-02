@@ -3,14 +3,26 @@ tabular_polygraph.fidelity.hif.calibration
 ------------------------------------------
 Conformal calibration and layer aggregation for HIF.
 
-Each HIF layer emits a raw anomaly score (higher = less consistent with the
-reference data).  Scores are converted to conformal p-values against held-out
-real rows, so that every layer is uniform on genuine data and therefore on a
-common scale.  Per-layer p-values ("validities") are then combined by one of
-several aggregators.
+Each HIF layer emits a raw anomaly score per row (higher = less consistent
+with the reference data).  Scores are converted to conformal p-values
+against held-out real ("calibration") rows, so every layer is on a common
+scale, and the per-layer p-values ("validities") are aggregated.
+
+The flag threshold follows split-conformal outlier testing (Vovk et al.;
+Bates et al., 2023).  Calibration rows get leave-one-out p-values, i.e. each
+is compared with the *other* calibration rows only, and a new row is flagged
+when its aggregated validity is strictly below the k-th smallest calibration
+validity, k = floor(alpha * (n + 1)).  If the new row and the calibration
+rows are exchangeable (both genuine real data), the probability of flagging
+it is at most alpha.  Leave-one-out p-values ignore the new row, which makes
+the calibration validities slightly smaller than in the fully symmetric
+construction; the test is therefore conservative, never anti-conservative.
 """
 
 from __future__ import annotations
+
+import math
+import warnings
 
 import numpy as np
 
@@ -18,14 +30,17 @@ from tabular_polygraph._config import HIF_AGGREGATIONS
 
 __all__ = [
     "conformal_pvalues",
+    "calibration_pvalues",
     "aggregate_validities",
     "frr_threshold",
     "flags_at_frr",
 ]
 
+_EPS = 1e-9  # guards floor(alpha * (n + 1)) against floating-point error
+
 
 def conformal_pvalues(calibration_scores: np.ndarray, scores: np.ndarray) -> np.ndarray:
-    """Conformal p-values ``(1 + #{cal >= s}) / (n_cal + 1)``.
+    """Conformal p-values of new rows: ``(1 + #{cal >= s}) / (n_cal + 1)``.
 
     Higher raw scores are more anomalous.  A score no larger than every
     calibration score gets p = 1; one larger than all of them gets
@@ -37,6 +52,19 @@ def conformal_pvalues(calibration_scores: np.ndarray, scores: np.ndarray) -> np.
         return np.ones(len(scores))
     n_ge = n - np.searchsorted(cal, np.asarray(scores, dtype=float), side="left")
     return (1.0 + n_ge) / (n + 1.0)
+
+
+def calibration_pvalues(calibration_scores: np.ndarray) -> np.ndarray:
+    """Leave-one-out p-values of the calibration rows themselves.
+
+    Row i is compared with the other calibration rows only:
+    ``(1 + #{j != i : s_j >= s_i}) / (n + 1)``.  Comparing a row with a set
+    that contains itself would count it twice and inflate its validity.
+    """
+    s = np.asarray(calibration_scores, dtype=float)
+    if len(s) == 0:
+        return np.ones(0)
+    return conformal_pvalues(s, s) - 1.0 / (len(s) + 1.0)
 
 
 def aggregate_validities(
@@ -67,22 +95,36 @@ def aggregate_validities(
     return (v >= vote_alpha).mean(axis=0)  # vote
 
 
-def frr_threshold(calibration_validity: np.ndarray, method: str, target_frr: float):
-    """Validity cut-off rejecting about ``target_frr`` of held-out real rows.
+def frr_threshold(
+    calibration_validity: np.ndarray, method: str, target_frr: float
+) -> float:
+    """Conformal validity cut-off for a target false-rejection rate alpha.
 
-    Rows with validity strictly below the cut-off are flagged.  For ``vote``
-    the cut-off is the majority rule (0.5).  Ties at the quantile make the
-    realised rate at most ``target_frr`` on the calibration rows.
+    Returns the k-th smallest calibration validity, k = floor(alpha (n + 1));
+    rows with validity strictly below it are flagged.  When k < 1 the
+    calibration set is too small to reject anything at level alpha: the
+    cut-off is -inf (nothing is flagged) and a warning is issued.  ``vote``
+    uses the fixed majority rule (0.5).
     """
     if method == "vote":
         return 0.5
-    if len(calibration_validity) == 0:
-        return 0.0
-    return float(np.quantile(calibration_validity, target_frr))
+    v = np.sort(np.asarray(calibration_validity, dtype=float))
+    n = len(v)
+    k = math.floor(target_frr * (n + 1) + _EPS)
+    if k < 1:
+        warnings.warn(
+            f"{n} calibration rows cannot support target_frr={target_frr}: "
+            f"at least {math.ceil(1 / target_frr) - 1} are needed; no rows "
+            "will be flagged.",
+            UserWarning,
+            stacklevel=2,
+        )
+        return -math.inf
+    return float(v[k - 1])
 
 
 def flags_at_frr(result: dict, target_frr: float) -> np.ndarray:
-    """Re-threshold a conformal ``hif_score`` result at another target FRR.
+    """Re-threshold a ``hif_score`` result at another target FRR.
 
     Uses the held-out calibration validities stored in the result, so no
     refitting is needed.

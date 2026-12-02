@@ -9,9 +9,14 @@
   plus the other numeric columns) and audits every numeric column, including hubs.
 - Conformal calibration: part of the real data (`calibration_fraction`, 0.2) is
   held out; each layer score becomes a conformal p-value and the flag threshold
-  rejects `target_frr` (0.05) of held-out real rows.  This replaces the fixed
-  0.5 penalty threshold and the `violation_threshold`/`component_floor` options.
-- Rules carry a confidence-aware penalty `-log(1 - c)` using held-out confidence;
+  is the split-conformal order statistic (k = floor(alpha (n + 1)) smallest
+  leave-one-out calibration validity), so a fresh genuine row is rejected with
+  probability at most `target_frr` (0.05).  Too-small calibration sets flag
+  nothing and warn.  This replaces the fixed 0.5 penalty threshold and the
+  `violation_threshold`/`component_floor` options.
+- Rules carry a confidence-aware penalty `-log(1 - c)` using held-out confidence
+  (estimated on `RulesConfig.holdout_fraction` of the fitting rows, never on the
+  calibration rows);
   a hard veto is available as an ablation (`RulesConfig.penalty="veto"`).
 - Aggregators: geometric (default), arithmetic, harmonic, product, min, vote;
   ablation modes `lse_rules` and `nic_rules` added.

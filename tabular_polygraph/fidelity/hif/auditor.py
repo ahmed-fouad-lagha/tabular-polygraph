@@ -27,7 +27,12 @@ import pandas as pd
 from tabular_polygraph._config import HIFConfig
 
 from .binning import apply_binning, canonicalize_code_columns, fit_binning
-from .calibration import aggregate_validities, conformal_pvalues, frr_threshold
+from .calibration import (
+    aggregate_validities,
+    calibration_pvalues,
+    conformal_pvalues,
+    frr_threshold,
+)
 from .nic import NeighborInvariantContinuity
 from .rules import (
     attach_holdout_confidence,
@@ -153,8 +158,29 @@ class HIFAuditor:
                 numeric_context=real[self._numeric_cols],
             )
 
-        self.rules = mine_implication_rules(
-            self._canonical(real_binned),
+        self.rules = self._mine_rules(self._canonical(real_binned), columns)
+
+    def _mine_rules(
+        self, canonical: pd.DataFrame, columns: list[str]
+    ) -> list[dict[str, Any]]:
+        """Mine rules on part of the fitting rows; estimate their confidence
+        on the remaining fitting rows (``RulesConfig.holdout_fraction``).
+
+        Mined confidences are optimistic (rules are selected for confidence
+        >= min_confidence on the mining rows), hence the out-of-sample
+        estimate.  Calibration rows are never used here.
+        """
+        cfg = self.config
+        mine_df, holdout_df = canonical, canonical.iloc[0:0]
+        n_holdout = int(round(cfg.rules.holdout_fraction * len(canonical)))
+        if len(canonical) >= MIN_ROWS_FOR_HOLDOUT and n_holdout > 0:
+            order = np.random.default_rng(cfg.random_state + 1).permutation(
+                len(canonical)
+            )
+            holdout_df = canonical.iloc[order[:n_holdout]]
+            mine_df = canonical.iloc[order[n_holdout:]]
+        rules = mine_implication_rules(
+            mine_df,
             columns=columns,
             min_confidence=cfg.rules.min_confidence,
             min_support=cfg.rules.min_support,
@@ -164,18 +190,18 @@ class HIFAuditor:
             random_state=cfg.random_state,
             pre_binned=True,
         )
+        # With no held-out rows the smoothed estimate equals the mining
+        # confidence (holdout_matches = 0).
+        return attach_holdout_confidence(rules, holdout_df)
 
     def _calibrate(self, cal: pd.DataFrame) -> None:
         cfg = self.config
-        if self.rules:
-            self.rules = attach_holdout_confidence(
-                self.rules, self._canonical(self._bin(cal))
-            )
         raw = self._layer_scores(cal)
         self._cal_raw = {k: v["raw"] for k, v in raw.items()}
         self.n_calibration = len(cal)
         layers = self._active_layers(raw)
-        self._cal_validity = self._validity(raw, layers, len(cal))
+        pv = self._pvalues(raw, layers, calibration=True)
+        self._cal_validity = self._aggregate(pv, layers, len(cal))
         self.threshold = frr_threshold(
             self._cal_validity, cfg.aggregation, cfg.target_frr
         )
@@ -198,16 +224,27 @@ class HIFAuditor:
         return [k for k in ABLATION_LAYERS[self.config.ablation_mode] if k in raw]
 
     def _pvalues(
-        self, raw: dict[str, dict[str, Any]], layers: list[str]
+        self,
+        raw: dict[str, dict[str, Any]],
+        layers: list[str],
+        *,
+        calibration: bool = False,
     ) -> dict[str, np.ndarray]:
+        """Per-layer conformal p-values.
+
+        ``calibration=True`` scores the calibration rows themselves with
+        leave-one-out p-values; otherwise rows are scored against the stored
+        calibration scores.
+        """
+        if calibration:
+            return {k: calibration_pvalues(raw[k]["raw"]) for k in layers}
         return {k: conformal_pvalues(self._cal_raw[k], raw[k]["raw"]) for k in layers}
 
-    def _validity(
-        self, raw: dict[str, dict[str, Any]], layers: list[str], n: int
+    def _aggregate(
+        self, pv: dict[str, np.ndarray], layers: list[str], n: int
     ) -> np.ndarray:
         if not layers:
             return np.ones(n)
-        pv = self._pvalues(raw, layers)
         return aggregate_validities(
             [pv[k] for k in layers],
             self.config.aggregation,
@@ -285,7 +322,7 @@ class HIFAuditor:
 
         layers = self._active_layers(raw)
         pv = self._pvalues(raw, layers)
-        validity = self._validity(raw, layers, n)
+        validity = self._aggregate(pv, layers, n)
         flags = validity < self.threshold
 
         attr_layer = np.full(n, None, dtype=object)
