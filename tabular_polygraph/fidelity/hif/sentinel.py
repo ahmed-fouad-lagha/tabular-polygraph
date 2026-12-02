@@ -142,7 +142,8 @@ class LogicalSentinelEnsemble:
                 random_state=self.random_state,
                 max_features=self.config.max_features_discovery,
             )
-            n_splits = min(self.config.cv_splits, n_unique)
+            # Stratified CV: no more folds than the rarest value can fill.
+            n_splits = max(2, min(self.config.cv_splits, int(y.value_counts().min())))
             try:
                 with warnings.catch_warnings():
                     warnings.filterwarnings(
@@ -159,7 +160,14 @@ class LogicalSentinelEnsemble:
 
             majority = float(y.value_counts(normalize=True).iloc[0])
             gain = (accuracy - majority) / max(1.0 - majority, 1e-12)
-            if gain <= 0.0 or gain < self.config.min_hub_gain:
+            # The gain must be significant, not noise: under "no better than
+            # the majority guess" CV accuracy over n rows has standard error
+            # sqrt(p (1 - p) / n), p the majority share (one-sided z-test).
+            se = np.sqrt(majority * (1.0 - majority) / len(y))
+            if (
+                accuracy - majority <= self.config.hub_min_z * se
+                or gain < self.config.min_hub_gain
+            ):
                 continue
             scores[hub_col] = gain
 

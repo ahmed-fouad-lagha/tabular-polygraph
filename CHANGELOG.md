@@ -4,7 +4,9 @@
 
 ### HIF method
 - Hubs are ranked by normalised gain over the majority class instead of raw
-  accuracy; columns gaining less than `LSEConfig.min_hub_gain` (0.01) are excluded.
+  accuracy.  A candidate must beat the majority guess significantly (one-sided
+  z-test, `LSEConfig.hub_min_z` = 2.33) and gain at least `min_hub_gain`
+  (0.01); stratified CV uses no more folds than the rarest value allows.
 - NIC predicts each numeric column from all other columns (categorical context
   plus the other numeric columns) and audits every numeric column, including hubs.
 - Conformal calibration: part of the real data (`calibration_fraction`, 0.2) is
