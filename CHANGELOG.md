@@ -159,6 +159,17 @@
   appending, and exits with an error when cells failed.  Error rows used to be
   appended to the results CSV, which broke its parsing and made resume
   silently recompute everything.
+- Label-noise baseline (scripts 16 and 22) shares one implementation
+  (`label_model_curation`).  Script 16 clipped unseen labels (-1) to class 0
+  and indexed probability columns by label value, which reads the wrong column
+  when classes are not 0..K-1; labels are now looked up among the model's
+  classes and unseen labels rejected, as script 22 already did.
+- Hyperparameter sensitivity (script 07) evaluates HIF on held-out real rows:
+  per seed the real sample is split in half, HIF fits on one half and 5% of
+  the other half is corrupted; recall and the false-rejection rate on the
+  clean held-out rows are reported.  It used to score a corrupted copy of
+  HIF's own fit rows from one seed-42 sample for every seed.  The defaults
+  are fixed a priori; the script does not select them.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version

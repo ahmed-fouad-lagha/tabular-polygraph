@@ -284,3 +284,35 @@ def test_cached_cohort_is_validated_and_documented(monkeypatch, tmp_path) -> Non
     pd.read_parquet(path).iloc[:10].to_parquet(path)  # corrupt the cached file
     with pytest.raises(RuntimeError, match="Cached cohort"):
         _exp_utils.generate(real, 60, 3, "gaussian")
+
+
+def _label_case(labels=(0, 1)):
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=400)
+    lo, hi = labels
+    y = pd.Series(np.where(x > 0, hi, lo))
+    return pd.DataFrame({"x": x}), y
+
+
+def test_label_curation_rejects_unseen_labels() -> None:
+    import _exp_utils
+
+    X, y = _label_case()
+    y_syn = y.copy()
+    y_syn.iloc[:20] = -1  # category the real data never shows
+    keep, _ = _exp_utils.label_model_curation(X, y, X, y_syn, seed=0)
+    assert not keep[:20].any()  # was: clipped to class 0 and often kept
+    assert keep[20:].mean() > 0.8
+
+
+def test_label_curation_handles_non_contiguous_classes() -> None:
+    """Classes {0, 2}: using the label as a column index reads the wrong
+    (or a non-existent) probability column."""
+    import _exp_utils
+
+    X, y = _label_case(labels=(0, 2))
+    keep, _ = _exp_utils.label_model_curation(X, y, X, y, seed=0)
+    assert keep.mean() > 0.9  # correct labels are kept
+    flipped = y.map({0: 2, 2: 0})
+    keep_flipped, _ = _exp_utils.label_model_curation(X, y, X, flipped, seed=0)
+    assert keep_flipped.mean() < 0.2  # wrong labels are rejected

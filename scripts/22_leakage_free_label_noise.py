@@ -15,7 +15,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats
-from sklearn.ensemble import RandomForestClassifier
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -26,6 +25,7 @@ from _exp_utils import (
     _utility_feature_frame,
     audit_hif,
     generate,
+    label_model_curation,
     utility_cohort,
     utility_metrics_on_holdout,
 )
@@ -66,24 +66,9 @@ def label_model_mask(
     if y_real.nunique() < 2:
         return np.ones(len(synthetic), dtype=bool), np.nan
 
-    model = RandomForestClassifier(
-        n_estimators=100, random_state=seed, oob_score=True, n_jobs=-1
+    return label_model_curation(
+        real_util[features], y_real, syn_util[features], y_syn, seed
     )
-    model.fit(real_util[features], y_real)
-    classes = list(model.classes_)
-    class_index = {label: index for index, label in enumerate(classes)}
-    true_indices = np.array([class_index[label] for label in y_real])
-    p_true = model.oob_decision_function_[np.arange(len(y_real)), true_indices]
-    floor = max(float(np.quantile(p_true, 0.05)), 0.01)
-
-    probabilities = model.predict_proba(syn_util[features])
-    observed_indices = y_syn.map(class_index).fillna(-1).astype(int).to_numpy()
-    p_observed = np.zeros(len(synthetic), dtype=float)
-    known = observed_indices >= 0
-    p_observed[known] = probabilities[
-        np.arange(len(synthetic))[known], observed_indices[known]
-    ]
-    return p_observed >= floor, floor
 
 
 def paired_summary(group: pd.DataFrame, metric: str) -> dict[str, float | int]:
