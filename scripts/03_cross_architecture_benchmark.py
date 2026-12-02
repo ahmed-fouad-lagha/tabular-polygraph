@@ -33,7 +33,8 @@ from _exp_utils import (
     audit_hif,
     full_cohort,
     generate,
-    utility_metrics,
+    utility_cohort,
+    utility_metrics_on_holdout,
 )
 
 # (dataset, utility target or None, task or None): every benchmark is
@@ -49,23 +50,32 @@ def _run_cell(
     seed: int,
     n_rows: int,
 ) -> dict:
-    """Score a single dataset-generator-seed cell (errors propagate)."""
-    real = full_cohort(ds_id, n_rows, seed)
-    syn = generate(real, len(real), seed, gen_name)
+    """Score a single dataset-generator-seed cell (errors propagate).
+
+    Datasets with a utility target are split before anything is fitted: the
+    generator, the fidelity metrics and HIF see only the real training split,
+    and downstream F1 is measured on the untouched real test split.
+    """
+    if target is None:
+        real, test = full_cohort(ds_id, n_rows, seed), None
+        n_synthetic = len(real)
+    else:
+        real, test, n_synthetic = utility_cohort(ds_id, target, n_rows, seed)
+    syn = generate(real, n_synthetic, seed, gen_name)
     syn = syn[real.columns.intersection(syn.columns).tolist()]
 
     agg = aggregate_metrics(real, syn, seed)
     hif_res = audit_hif(real, syn, seed=seed)
 
     syn_filtered = syn[~np.asarray(hif_res["row_flags"], dtype=bool)]
-    no_utility = {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
-    if target is None:
+    no_utility = {"f1": np.nan, "accuracy": np.nan}
+    if test is None:
         util_full = util_hif = no_utility
     else:
-        util_full = utility_metrics(real, syn, target, seed)
+        util_full = utility_metrics_on_holdout(real, syn, test, target, seed)
         util_hif = (
-            utility_metrics(real, syn_filtered, target, seed)
-            if len(syn_filtered) > 10
+            utility_metrics_on_holdout(real, syn_filtered, test, target, seed)
+            if len(syn_filtered) >= 10
             else no_utility
         )
     retention = len(syn_filtered) / len(syn) * 100
@@ -76,7 +86,8 @@ def _run_cell(
         "task": task,
         "generator": gen_name,
         "seed": seed,
-        "n_rows": len(real),
+        "n_real_train": len(real),
+        "n_real_test": 0 if test is None else len(test),
         "retention_pct": round(retention, 1),
         "ks_complement": agg["ks_complement"],
         "association_similarity": agg["association_similarity"],

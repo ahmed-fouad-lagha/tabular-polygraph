@@ -179,6 +179,14 @@
   its overlapping-cohort predecessor with hard-coded v1 hub lists, is removed.
   Scripts 12 (target-leakage control) and 16 (label-noise baseline) are
   removed in favour of their leakage-free versions, scripts 21 and 22.
+  The cross-architecture benchmark (03), the component ablation (06) and
+  the threshold-utility sweep (10) split the same way: the generator, the
+  fidelity metrics, HIF and the rule miner see only the training split, and
+  F1 is measured on the test split.  Their rows record `n_real_train` and
+  `n_real_test`.  Datasets without a utility target (03) still use every
+  sampled row.  The ablation no longer turns a failed configuration into a
+  NaN row; the error propagates.  Script 10's summary now pairs the full and
+  filtered F1 by seed (a missing filtered F1 used to misalign the arms).
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version
