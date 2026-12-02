@@ -181,6 +181,15 @@
   histograms padded by one range, confusion matrices with a pseudocount of
   1, entropy normalisation, linear SVM + RBF SVM + pruned tree summed).
   Adaptations are listed in the module docstring.
+- Data-SUITE baseline (Seedat et al., 2022; `_baselines/datasuite.py`),
+  ported from the official code (Apache-2.0) in the configuration of its
+  real-data experiments (no copula, PCA to ceil(d/2), per-feature trees with
+  1-NN-normalised split-conformal intervals at significance 0.1).  Both of
+  the paper's per-row quantities are available: `uncertainty` (Definition
+  3.2, the code's ranking) and `inconsistency` (Definition 3.1, features
+  outside their interval, uncertainty breaking ties).  Bounds are inclusive
+  as in Definition 3.1; the code's strict comparison counted every exactly
+  predicted 0/1 value as outside its zero-width interval.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
