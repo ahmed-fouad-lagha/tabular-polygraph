@@ -147,6 +147,10 @@
   for datasets with a utility target, every sampled row otherwise.  It used
   to also train TabDDPM on the full sample of the utility datasets, cohorts
   no experiment reads.
+- TabDDPM exposes `weight_decay` (synthcity default 1e-4) and
+  `num_timesteps` (default 1000).  `kaggle_tabddpm.py compare` trains
+  candidate configurations on one seed and `pull` reports their
+  convergence diagnostics without caching them.
 - Held-out corruption experiments (05, 05_matched): every (seed, strategy,
   level) cell has its own random stream and both scripts build cohorts with
   the same functions (`seed_cohort`, `corrupt`).  05_matched loaded the seed-42

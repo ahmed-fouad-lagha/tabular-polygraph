@@ -47,6 +47,11 @@ class TabDDPMGenerator(BaseGenerator):
     lr, hidden_layers, hidden_units
         Optimiser learning rate and denoising-MLP size (synthcity defaults:
         0.002, 3 layers of 256 units).
+    weight_decay
+        AdamW weight decay (synthcity default 1e-4; the original TabDDPM
+        implementation uses 0).
+    num_timesteps
+        Number of diffusion steps T (default 1000).
     python
         Interpreter of the TabDDPM environment; defaults to
         ``$TP_TABDDPM_PYTHON``.
@@ -60,6 +65,8 @@ class TabDDPMGenerator(BaseGenerator):
         lr: float = 0.002,
         hidden_layers: int = 3,
         hidden_units: int = 256,
+        weight_decay: float = 1e-4,
+        num_timesteps: int = 1000,
         python: str | os.PathLike | None = None,
         seed: int = 0,
         **kwargs: Any,
@@ -70,6 +77,8 @@ class TabDDPMGenerator(BaseGenerator):
         self._lr = lr
         self._hidden_layers = hidden_layers
         self._hidden_units = hidden_units
+        self._weight_decay = weight_decay
+        self._num_timesteps = num_timesteps
         self._python = python
         self._seed = seed
         self._workdir = Path(tempfile.mkdtemp(prefix="tp_tabddpm_"))
@@ -118,6 +127,10 @@ class TabDDPMGenerator(BaseGenerator):
             str(self._hidden_layers),
             "--hidden-units",
             str(self._hidden_units),
+            "--weight-decay",
+            str(self._weight_decay),
+            "--num-timesteps",
+            str(self._num_timesteps),
         ]
 
     def fit(self, data: pd.DataFrame) -> TabDDPMGenerator:

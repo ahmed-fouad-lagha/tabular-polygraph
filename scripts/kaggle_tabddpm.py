@@ -13,6 +13,9 @@ Usage:
     python scripts/kaggle_tabddpm.py status
     python scripts/kaggle_tabddpm.py pull
 
+``compare`` trains candidate configurations (``CANDIDATES``) on one seed;
+``pull`` reports their diagnostics and caches nothing.
+
 ``pull`` also reports, per cohort, convergence diagnostics (share of values
 at the real min/max, mean KS) and writes them to ``<bundle>/diagnostics.csv``.
 A quick check of the configuration on a few datasets before a full batch is
@@ -57,6 +60,16 @@ from tabular_polygraph.generators import TabDDPMGenerator
 DEFAULT_BUNDLE = ROOT / "data" / "kaggle_tabddpm"
 DATASET_SLUG = "tabular-polygraph-tabddpm-jobs"
 KERNEL_SLUG = "tabular-polygraph-tabddpm"
+# Candidate TabDDPM configurations for ``compare``: overrides on top of
+# GENERATOR_SETTINGS["tabddpm"].  Chosen by convergence diagnostics only,
+# never by HIF.  Weight decay 0 and T = 100 follow the original TabDDPM
+# implementation's tuned configurations for small datasets.
+CANDIDATES: dict[str, dict] = {
+    "settings": {},
+    "wd0": {"weight_decay": 0.0},
+    "wd0_T100": {"weight_decay": 0.0, "num_timesteps": 100},
+    "wd0_lr3e-4": {"weight_decay": 0.0, "lr": 3e-4},
+}
 
 
 def _kaggle(*args: str) -> str:
@@ -104,6 +117,37 @@ def _job(
         "fit_args": gen.fit_args(),
         **meta,
     }
+
+
+def compare(args: argparse.Namespace) -> None:
+    """Candidate configurations (CANDIDATES) on seed ``args.seed`` of each
+    dataset's benchmark frame; ``pull`` reports their diagnostics only."""
+    data_dir = _new_bundle(args.bundle)
+    jobs = []
+    for dataset in args.datasets:
+        train, _, n = benchmark_cohort(dataset, args.rows, args.seed)
+        for name in args.variants or CANDIDATES:
+            kwargs = {
+                **GENERATOR_SETTINGS["tabddpm"],
+                "epochs": generator_epochs("tabddpm", len(train)),
+                **CANDIDATES[name],
+            }
+            job_id = f"compare_{dataset}_{name}"
+            jobs.append(
+                _job(
+                    job_id,
+                    f"{job_id}.parquet",
+                    train,
+                    n,
+                    args.seed,
+                    data_dir,
+                    dataset=dataset,
+                    variant=name,
+                    generator_kwargs=kwargs,
+                )
+            )
+    _write_bundle(args.bundle, jobs)
+    print(f"Prepared {len(jobs)} candidate job(s) in {args.bundle}")
 
 
 def prepare(args: argparse.Namespace) -> None:
@@ -243,13 +287,27 @@ def pull(args: argparse.Namespace) -> None:
             print(f"missing: {job['id']}")
             continue
         train = pd.read_parquet(data_dir / "jobs" / f"{job['id']}.parquet")
+        syn = _restore(job, data_dir, hits[0])
+        diagnostics.append(
+            {
+                "dataset": job["dataset"],
+                "variant": job.get("variant", "settings"),
+                "seed": job["seed"],
+                "n_train": len(train),
+                **convergence_diagnostics(train, syn),
+                "fit_minutes": round(
+                    timing.get(job["id"], {}).get("fit_seconds", float("nan")) / 60, 1
+                ),
+            }
+        )
+        if "variant" in job:  # a candidate configuration: report, never cache
+            continue
         expected = cohort_cache_path(train, job["n"], job["seed"], "tabddpm")
         if expected.name != job["cache_name"]:
             raise SystemExit(
                 f"{job['id']}: the cohort recipe changed since 'prepare' "
                 "(generator code, settings or library pins); prepare and run again."
             )
-        syn = _restore(job, data_dir, hits[0])
         target = SYNTH_CACHE_DIR / job["cache_name"]
         _atomic_write(target, lambda p, s=syn: s.to_parquet(p, index=False))
         write_cohort_metadata(
@@ -266,17 +324,6 @@ def pull(args: argparse.Namespace) -> None:
                 lambda p, src=loss: shutil.copyfile(src, p),
             )
         placed += 1
-        diagnostics.append(
-            {
-                "dataset": job["dataset"],
-                "seed": job["seed"],
-                "n_train": len(train),
-                **convergence_diagnostics(train, syn),
-                "fit_minutes": round(
-                    timing.get(job["id"], {}).get("fit_seconds", float("nan")) / 60, 1
-                ),
-            }
-        )
     print(f"Placed {placed}/{len(jobs)} cohort(s) in {SYNTH_CACHE_DIR}")
     if diagnostics:
         table = pd.DataFrame(diagnostics)
@@ -334,6 +381,12 @@ def main() -> None:
     p.add_argument("--rows", type=int, default=2000)
     p.add_argument("--datasets", nargs="*", help="default: all benchmarks")
     p.set_defaults(func=prepare)
+    c = sub.add_parser("compare", help="candidate configurations (no caching)")
+    c.add_argument("--datasets", nargs="+", required=True)
+    c.add_argument("--variants", nargs="*", choices=list(CANDIDATES))
+    c.add_argument("--rows", type=int, default=2000)
+    c.add_argument("--seed", type=int, default=42)
+    c.set_defaults(func=compare)
     sub.add_parser("push", help="upload dataset and start kernel").set_defaults(
         func=push
     )

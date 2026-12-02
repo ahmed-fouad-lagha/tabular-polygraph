@@ -82,6 +82,8 @@ def _fit(args: argparse.Namespace) -> None:
         n_iter=args.n_iter,
         batch_size=args.batch_size,
         lr=args.lr,
+        weight_decay=args.weight_decay,
+        num_timesteps=args.num_timesteps,
         model_params={
             "n_layers_hidden": args.hidden_layers,
             "n_units_hidden": args.hidden_units,
@@ -161,6 +163,8 @@ def main() -> None:
     f.add_argument("--lr", type=float, default=0.002)
     f.add_argument("--hidden-layers", type=int, default=3)
     f.add_argument("--hidden-units", type=int, default=256)
+    f.add_argument("--weight-decay", type=float, default=1e-4)
+    f.add_argument("--num-timesteps", type=int, default=1000)
     f.set_defaults(func=_fit)
 
     s = sub.add_parser("sample")

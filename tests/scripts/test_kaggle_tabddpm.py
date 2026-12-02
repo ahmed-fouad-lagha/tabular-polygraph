@@ -78,3 +78,29 @@ def test_prepare_builds_exactly_the_benchmark_training_frames(monkeypatch, tmp_p
     for dataset, job in by_dataset.items():
         expected = 70 if dataset in _exp_utils.UTILITY_TARGETS else 100
         assert (job["n_train"], job["n"]) == (expected, 100), dataset
+
+
+def test_compare_applies_candidate_overrides(monkeypatch, tmp_path):
+    import argparse
+
+    jobs = []
+    monkeypatch.setattr(mod, "_write_bundle", lambda bundle, js: jobs.extend(js))
+    monkeypatch.setattr(
+        mod,
+        "benchmark_cohort",
+        lambda ds, n, seed: (pd.DataFrame({"x": np.arange(50.0)}), None, 50),
+    )
+    args = argparse.Namespace(
+        bundle=tmp_path / "b", datasets=["adult"], variants=None, rows=50, seed=42
+    )
+    mod.compare(args)
+    assert [j["variant"] for j in jobs] == list(mod.CANDIDATES)
+    for job in jobs:
+        opts = dict(zip(job["fit_args"][::2], job["fit_args"][1::2], strict=True))
+        expected = {
+            **mod.GENERATOR_SETTINGS["tabddpm"],
+            **mod.CANDIDATES[job["variant"]],
+        }
+        assert float(opts["--weight-decay"]) == expected.get("weight_decay", 1e-4)
+        assert int(opts["--num-timesteps"]) == expected.get("num_timesteps", 1000)
+        assert float(opts["--lr"]) == expected["lr"]
