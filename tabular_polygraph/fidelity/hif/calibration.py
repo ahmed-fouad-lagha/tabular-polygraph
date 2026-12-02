@@ -67,15 +67,15 @@ def calibration_pvalues(calibration_scores: np.ndarray) -> np.ndarray:
     return conformal_pvalues(s, s) - 1.0 / (len(s) + 1.0)
 
 
-def aggregate_validities(
-    validities: list[np.ndarray], method: str, vote_alpha: float = 0.05
-) -> np.ndarray:
+def aggregate_validities(validities: list[np.ndarray], method: str) -> np.ndarray:
     """Combine per-layer validities in (0, 1] (higher = more consistent).
 
     ``geometric``/``arithmetic``/``harmonic`` are the corresponding means,
-    ``product`` multiplies the layers, ``min`` keeps the weakest layer and
-    ``vote`` returns the fraction of layers whose validity is at least
-    ``vote_alpha`` (a row is rejected when a majority of layers fail).
+    ``product`` multiplies the layers and ``min`` keeps the weakest layer.
+    ``vote`` is majority voting: a strict majority of the k layers rejects at
+    level a exactly when the m-th smallest layer p-value is below a, with
+    m = floor(k/2) + 1, so the vote statistic is that order statistic (the
+    median for 3 layers, the maximum for 2) and is calibrated like the rest.
     """
     if not validities:
         raise ValueError("aggregate_validities needs at least one layer")
@@ -92,22 +92,18 @@ def aggregate_validities(
         return np.exp(np.log(v).sum(axis=0))
     if method == "min":
         return v.min(axis=0)
-    return (v >= vote_alpha).mean(axis=0)  # vote
+    m = v.shape[0] // 2 + 1  # vote: strict-majority order statistic
+    return np.sort(v, axis=0)[m - 1]
 
 
-def frr_threshold(
-    calibration_validity: np.ndarray, method: str, target_frr: float
-) -> float:
+def frr_threshold(calibration_validity: np.ndarray, target_frr: float) -> float:
     """Conformal validity cut-off for a target false-rejection rate alpha.
 
     Returns the k-th smallest calibration validity, k = floor(alpha (n + 1));
     rows with validity strictly below it are flagged.  When k < 1 the
     calibration set is too small to reject anything at level alpha: the
-    cut-off is -inf (nothing is flagged) and a warning is issued.  ``vote``
-    uses the fixed majority rule (0.5).
+    cut-off is -inf (nothing is flagged) and a warning is issued.
     """
-    if method == "vote":
-        return 0.5
     v = np.sort(np.asarray(calibration_validity, dtype=float))
     n = len(v)
     k = math.floor(target_frr * (n + 1) + _EPS)
@@ -129,7 +125,5 @@ def flags_at_frr(result: dict, target_frr: float) -> np.ndarray:
     Uses the held-out calibration validities stored in the result, so no
     refitting is needed.
     """
-    tau = frr_threshold(
-        np.asarray(result["calibration_validity"]), result["aggregation"], target_frr
-    )
+    tau = frr_threshold(np.asarray(result["calibration_validity"]), target_frr)
     return np.asarray(result["row_validity"]) < tau
