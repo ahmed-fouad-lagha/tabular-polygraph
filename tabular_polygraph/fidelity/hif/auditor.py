@@ -217,8 +217,12 @@ class HIFAuditor:
         return out
 
     def _categorical_context(self, binned: pd.DataFrame) -> pd.DataFrame:
-        """Categorical NIC context: categorical columns, or all binned columns."""
-        return binned[self._categorical_cols] if self._categorical_cols else binned
+        """Categorical NIC context: the categorical columns only (possibly none).
+
+        Never the binned numeric columns: they include each NIC target's own
+        bin, which would let NIC predict a column from itself.
+        """
+        return binned[self._categorical_cols]
 
     def _active_layers(self, raw: dict[str, dict[str, Any]]) -> list[str]:
         return [k for k in ABLATION_LAYERS[self.config.ablation_mode] if k in raw]
