@@ -32,6 +32,10 @@
   with a minimal antecedent are kept, so one inconsistency is not counted by
   several nested rules.  `random_state` is no longer a mining parameter;
   `RulesConfig.max_candidates`/`quantization_bins` (never read) are removed.
+- NIC's per-column residual thresholds come from out-of-fold predictions
+  (`NICConfig.cv_folds`, 5), as in FRaC.  In-sample residuals were optimistic:
+  on the benchmarks 7-15% of fresh genuine rows exceeded a column's 95th
+  percentile threshold (up to 20% for single columns); now about 5%.
 - Binning labels depend only on the fitted edges (constant subsets of a column
   were previously relabelled `bin_0`).
 - `LSEConfig.cv_splits`, `high_cardinality_cap` and `confidence_floor` are now

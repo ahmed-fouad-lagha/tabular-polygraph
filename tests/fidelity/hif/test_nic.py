@@ -94,3 +94,35 @@ def test_single_numeric_column_is_skipped_not_crashing():
     real = pd.DataFrame({"x": rng.normal(size=300)})
     res = hif_score(real, real)
     assert "nic" not in res["active_layers"]
+
+
+def test_residual_thresholds_hold_on_fresh_real_rows():
+    """Each NIC column's residual threshold (95th percentile) must be exceeded
+    by about 5% of fresh genuine rows.  In-sample residual statistics are
+    optimistic: on Census ACS they gave ~15% (up to 19% for a column)."""
+    import numpy as np
+    import pytest
+
+    from tabular_polygraph.dataset import load_dataset
+    from tabular_polygraph.dataset.loader import load_cached
+    from tabular_polygraph.fidelity.hif import HIFAuditor
+
+    try:
+        full = load_cached("census_acs").reset_index(drop=True)
+    except (FileNotFoundError, ValueError) as exc:
+        pytest.skip(str(exc))
+    full = full[list(load_dataset("census_acs", n=10).columns)]
+    perm = np.random.default_rng(0).permutation(len(full))
+    fit, fresh = full.iloc[perm[:1200]], full.iloc[perm[1200:]]
+    auditor = HIFAuditor().fit(fit)
+    nic = auditor.nic_auditor
+    cat = auditor._categorical_context(auditor._bin(fresh))
+    latent = nic.pca.transform(nic.latent_scaler.transform(nic.encoder.transform(cat)))
+    ctx = nic._scale_numeric_context(fresh[auditor._numeric_cols], fit=False)
+    rates = []
+    for col, reg in nic.regressors.items():
+        y = nic.scalers[col].transform(fresh[[col]].to_numpy()).ravel()
+        resid = np.abs(y - reg.predict(nic._features(latent, ctx, col)))
+        rates.append(float((resid > nic.z_thresholds[col]).mean()))
+    assert 0.02 <= np.mean(rates) <= 0.08, rates
+    assert max(rates) <= 0.10, rates

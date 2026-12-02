@@ -17,6 +17,7 @@ import pandas as pd
 from scipy.stats import median_abs_deviation
 from sklearn.decomposition import TruncatedSVD
 from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import KFold, cross_val_predict
 from sklearn.preprocessing import StandardScaler
 
 from tabular_polygraph._config import NICConfig
@@ -28,6 +29,8 @@ logger = logging.getLogger(__name__)
 __all__ = [
     "NeighborInvariantContinuity",
 ]
+
+MIN_CV_FOLDS = 2
 
 
 class NeighborInvariantContinuity:
@@ -101,7 +104,7 @@ class NeighborInvariantContinuity:
             self.pca = None
             return np.zeros((n_samples, 0)), 0
 
-        dim_cap = self.config.latent_dim_cap if self.config else 32
+        dim_cap = self.config.latent_dim_cap
         n_comp = max(1, min(n_samples // 2, n_feat, dim_cap))
         if verbose:
             logger.debug(f"Spectral Embedding ({n_feat} -> {n_comp} target)...")
@@ -144,53 +147,51 @@ class NeighborInvariantContinuity:
         self.marginal_references[column_name] = np.sort(y_valid)
         latent_valid = self._features(latent, numeric_ctx, column_name)[valid_mask]
 
+        if len(y_valid) < 2 * MIN_CV_FOLDS:
+            return  # too few rows for out-of-fold residuals
+
         scaler = StandardScaler()
         y_scaled = scaler.fit_transform(y_valid.reshape(-1, 1)).ravel()
+        cfg = self.config
 
-        if self.config is not None:
-            max_iter = self.config.max_iter
-            max_depth = self.config.max_depth
-            learning_rate = self.config.learning_rate
-            l2_reg = self.config.l2_regularization
-            z_pct = self.config.z_percentile
-            gamma_pct = self.config.gamma_percentile
-        else:
-            max_iter = 100
-            max_depth = 5
-            learning_rate = 0.1
-            l2_reg = 1.0
-            z_pct = 95
-            gamma_pct = 98
+        def make_regressor() -> HistGradientBoostingRegressor:
+            return HistGradientBoostingRegressor(
+                max_iter=cfg.max_iter,
+                max_depth=cfg.max_depth,
+                learning_rate=cfg.learning_rate,
+                random_state=self.random_state,
+                l2_regularization=cfg.l2_regularization,
+            )
 
-        reg = HistGradientBoostingRegressor(
-            max_iter=max_iter,
-            max_depth=max_depth,
-            learning_rate=learning_rate,
+        # Residual statistics come from out-of-fold predictions (as in FRaC):
+        # in-sample residuals are optimistic, most of all for columns the
+        # booster overfits, which would distort NIC's per-column scaling.
+        folds = KFold(
+            n_splits=min(cfg.cv_folds, len(y_valid) // 2),
+            shuffle=True,
             random_state=self.random_state,
-            l2_regularization=l2_reg,
         )
+        y_oof = cross_val_predict(make_regressor(), latent_valid, y_scaled, cv=folds)
+        residuals = np.abs(y_scaled - y_oof)
+
+        reg = make_regressor()
         reg.fit(latent_valid, y_scaled)
         if verbose:
             logger.debug(f"Regressing variable '{column_name}' complete.")
-
-        y_pred = reg.predict(latent_valid)
-        residuals = np.abs(y_scaled - y_pred)
-
         self.regressors[column_name] = reg
         self.scalers[column_name] = scaler
 
         mad = float(median_abs_deviation(residuals))
         med = float(np.median(residuals))
-        p_z = float(np.percentile(residuals, z_pct))
-
+        p_z = float(np.percentile(residuals, cfg.z_percentile))
         self.z_thresholds[column_name] = max(p_z, med + 2.0 * mad)
-        p_gamma = float(np.percentile(residuals, gamma_pct))
+        p_gamma = float(np.percentile(residuals, cfg.gamma_percentile))
         self.gamma_scalings[column_name] = max(
             max(p_gamma, 2.0 * self.z_thresholds[column_name]), 3.0 * mad, 0.1
         )
-
-        collapse_threshold = self.config.collapse_threshold if self.config else 0.5
-        self._collapsed[column_name] = float(np.std(y_pred)) < collapse_threshold
+        # A column whose out-of-fold predictions are nearly constant carries
+        # no conditional signal; it is excluded from scoring.
+        self._collapsed[column_name] = float(np.std(y_oof)) < cfg.collapse_threshold
 
     def fit(
         self,
