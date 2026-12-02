@@ -5,6 +5,8 @@ from typing import Any
 
 import numpy as np
 
+# All scores are fractions in [0, 1]; higher is better unless named a rate.
+
 
 @dataclass
 class PerColumnScore:
@@ -21,13 +23,14 @@ class CoverageScore:
 
 @dataclass
 class JointScore:
-    correlation_distance_score: float = 0.0
+    association_similarity: float = 0.0
     pairwise_deltas: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
 class StylizedFactsScore:
     per_column: dict[str, dict[str, Any]] = field(default_factory=dict)
+    correlation_rank_agreement: float | None = None
     mean_score: float | None = None
     columns_tested: int = 0
     applicable: bool = True
@@ -48,15 +51,15 @@ class DownstreamScore:
 
 @dataclass
 class LogicalScore:
-    hif_score_pct: float = 0.0
-    hif_violation_rate_pct: float = 0.0
-    mean_penalty_pct: float = 0.0
-    num_hif_violations: int = 0
+    hif_score: float = 0.0
+    violation_rate: float = 0.0
+    mean_penalty: float = 0.0
+    num_violations: int = 0
     validity_threshold: float | None = None
     target_frr: float | None = None
-    nic_violation_rate_pct: float = 0.0
-    lse_violation_rate_pct: float = 0.0
-    rule_violation_rate_pct: float = 0.0
+    nic_violation_rate: float = 0.0
+    lse_violation_rate: float = 0.0
+    rule_violation_rate: float = 0.0
     num_rule_violations: int = 0
     num_rules_mined: int = 0
     columns_used: list[str] = field(default_factory=list)
@@ -68,13 +71,13 @@ class LogicalScore:
 @dataclass
 class Summary:
     moment_matching_score: float = 0.0
-    ks_score: float = 0.0
-    tvd_score: float = 0.0
-    joint_score: float = 0.0
+    ks_complement: float = 0.0
+    tv_complement: float = 0.0
+    association_similarity: float = 0.0
     alpha_precision: float | None = None
     beta_recall: float | None = None
     authenticity: float | None = None
-    logic_score: float | None = None
+    hif_score: float | None = None
     stylized_facts_score: float | None = None
     tstr_ratio: float | None = None
     rows_real: int = 0
@@ -90,7 +93,7 @@ class FidelityReport:
 
     moment_matching: PerColumnScore | None = None
     distribution_fit: PerColumnScore | None = None
-    categorical_tvd: PerColumnScore | None = None
+    categorical_fit: PerColumnScore | None = None
     joint: JointScore | None = None
     coverage: CoverageScore | None = None
     stylized_facts: StylizedFactsScore | None = None

@@ -64,19 +64,29 @@ def section(title):
     print(_c("  +-- " + title, C.CYAN))
 
 
+def _score_colour(score: float) -> str:
+    if score >= 0.90:
+        return C.GREEN
+    if score >= 0.75:
+        return C.YELLOW
+    return C.RED
+
+
 def bar(score, width=22):
+    """Coloured bar for a score in [0, 1]."""
     score = float(score)
     if not np.isfinite(score):
         score = 0.0
-    score = max(0.0, min(100.0, score))
-    filled = int(score / 100 * width)
-    if score >= 90:
-        col = C.GREEN
-    elif score >= 75:
-        col = C.YELLOW
-    else:
-        col = C.RED
-    return _c("#" * filled, col) + _c("-" * (width - filled), C.GRAY)
+    score = max(0.0, min(1.0, score))
+    filled = int(round(score * width))
+    return _c("#" * filled, _score_colour(score)) + _c("-" * (width - filled), C.GRAY)
+
+
+def pct(score, digits: int = 1) -> str:
+    """A score in [0, 1] as a coloured percentage ('—' if missing)."""
+    if score is None:
+        return "\u2014"
+    return _c(f"{100 * float(score):.{digits}f}%", _score_colour(float(score)))
 
 
 def _json_clean(obj):

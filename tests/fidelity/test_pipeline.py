@@ -26,11 +26,11 @@ def _make_report(
     )
     ds = DownstreamScore(ratio=ds_ratio) if ds_ratio is not None else None
     sf = StylizedFactsScore(mean_score=sf_score) if sf_score is not None else None
-    lg = LogicalScore(hif_score_pct=lv) if lv is not None else None
+    lg = LogicalScore(hif_score=lv) if lv is not None else None
     return FidelityReport(
         moment_matching=PerColumnScore(columns={}, mean=mm_score),
         distribution_fit=PerColumnScore(columns={}, mean=ks_score),
-        joint=JointScore(correlation_distance_score=jt_score),
+        joint=JointScore(association_similarity=jt_score),
         coverage=cov,
         stylized_facts=sf,
         downstream=ds,
@@ -39,43 +39,43 @@ def _make_report(
 
 
 def test_summary_section_basic():
-    report = _make_report(mm_score=100.0, ks_score=100.0, jt_score=100.0, lv=0.0)
+    report = _make_report(mm_score=1.0, ks_score=1.0, jt_score=1.0, lv=0.0)
     s = _build_summary(report)
 
-    assert s.moment_matching_score == 100.0
-    assert s.ks_score == 100.0
-    assert s.joint_score == 100.0
-    assert s.logic_score == 0.0
+    assert s.moment_matching_score == 1.0
+    assert s.ks_complement == 1.0
+    assert s.association_similarity == 1.0
+    assert s.hif_score == 0.0
     assert s.stylized_facts_score is None
     assert s.tstr_ratio is None
 
 
 def test_perfect_scores():
     report = _make_report(
-        mm_score=100.0,
-        ks_score=100.0,
-        jt_score=100.0,
-        lv=100.0,
-        sf_score=90.0,
+        mm_score=1.0,
+        ks_score=1.0,
+        jt_score=1.0,
+        lv=1.0,
+        sf_score=0.9,
         ds_ratio=0.85,
     )
     s = _build_summary(report)
-    assert s.moment_matching_score == 100.0
-    assert s.logic_score == 100.0
-    assert s.stylized_facts_score == 90.0
+    assert s.moment_matching_score == 1.0
+    assert s.hif_score == 1.0
+    assert s.stylized_facts_score == 0.9
     assert s.tstr_ratio == 0.85
 
 
 def test_missing_hif_defaults_to_none():
-    report = _make_report(mm_score=90.0, ks_score=90.0, jt_score=90.0)
+    report = _make_report(mm_score=0.9, ks_score=0.9, jt_score=0.9)
     s = _build_summary(report)
-    assert s.logic_score is None
+    assert s.hif_score is None
 
 
 def test_coverage_scores_in_summary():
     report = _make_report(
         mm_score=95.0,
-        ks_score=90.0,
+        ks_score=0.9,
         jt_score=85.0,
         lv=80.0,
         coverage={"alpha_precision": 0.92, "beta_recall": 0.33, "authenticity": 0.64},

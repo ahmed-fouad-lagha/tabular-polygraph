@@ -5,6 +5,16 @@ from typing import Any
 PLACEHOLDER = "\u2014"
 
 
+def _pct(value: float | None) -> str:
+    """Format a [0, 1] score as a percentage for display."""
+    return PLACEHOLDER if value is None else f"{100 * value:6.2f}%"
+
+
+def _bar(value: float, width: int = 20) -> str:
+    filled = int(round(max(0.0, min(1.0, value)) * width))
+    return "\u2588" * filled + "\u2591" * (width - filled)
+
+
 class ConsoleFormatter:
     def __init__(self, width: int = 60):
         self.width = width
@@ -22,12 +32,10 @@ class ConsoleFormatter:
         )
         lines.append("")
         lines.append("-" * self.width)
-        lines.append(
-            f"  Moment matching : {s.get('moment_matching_score') or 0:>6.2f}%"
-        )
-        lines.append(f"  KS distribution : {100 * (s.get('ks_score') or 0):>6.2f}%")
-        lines.append(f"  TVD complement  : {s.get('tvd_score') or 0:>6.2f}%")
-        lines.append(f"  Joint distance  : {s.get('joint_score') or 0:>6.2f}%")
+        lines.append(f"  Moment matching : {_pct(s.get('moment_matching_score'))}")
+        lines.append(f"  KS complement   : {_pct(s.get('ks_complement'))}")
+        lines.append(f"  TV complement   : {_pct(s.get('tv_complement'))}")
+        lines.append(f"  Assoc. similar. : {_pct(s.get('association_similarity'))}")
 
         failed = s.get("failed_metrics") or []
         if failed:
@@ -42,16 +50,16 @@ class ConsoleFormatter:
             lines.append(f"  Alpha-precision : {ap:>6.3f}")
             lines.append(f"  Beta-recall     : {br:>6.3f}")
             lines.append(f"  Authenticity    : {au:>6.3f}")
-        l_score = s.get("logic_score")
-        if l_score is not None:
-            lines.append(f"  HIF (structural): {l_score:>6.2f}%")
+        hif = s.get("hif_score")
+        if hif is not None:
+            lines.append(f"  HIF pass rate   : {_pct(hif)}")
         lines.append("-" * self.width)
         lines.append("")
 
         sf = report.get("stylized_facts", {})
         lines.append("  Stylized facts:")
         if sf.get("applicable", True):
-            lines.append(f"    Mean score  : {sf.get('mean_score', PLACEHOLDER)}%")
+            lines.append(f"    Mean score  : {_pct(sf.get('mean_score'))}")
             lines.append(f"    Columns     : {sf.get('columns_tested', PLACEHOLDER)}")
         else:
             lines.append(f"    {sf.get('note', 'Not evaluated.')}")
@@ -62,17 +70,14 @@ class ConsoleFormatter:
             lines.append("")
             lines.append("  Per-column moment matching scores:")
             for col, sc in mm_cols.items():
-                bar = "\u2588" * int(sc / 5) + "\u2591" * (20 - int(sc / 5))
-                lines.append(f"    {col:<26} {bar}  {sc}%")
+                lines.append(f"    {col:<26} {_bar(sc)}  {_pct(sc)}")
 
         ks_cols = report.get("distribution_fit", {}).get("column_scores", {})
         if ks_cols:
             lines.append("")
-            lines.append("  Per-column KS distribution scores:")
+            lines.append("  Per-column KS complement:")
             for col, sc in ks_cols.items():
-                sc100 = sc * 100
-                bar = "\u2588" * int(sc100 / 5) + "\u2591" * (20 - int(sc100 / 5))
-                lines.append(f"    {col:<26} {bar}  {sc100:.1f}%")
+                lines.append(f"    {col:<26} {_bar(sc)}  {_pct(sc)}")
 
         ds = report.get("downstream")
         if ds:
@@ -94,22 +99,20 @@ class ConsoleFormatter:
             lines.append(f"    Status         : ERROR ({lg['error']})")
         else:
             lines.append(
-                f"    Unified violation rate : {lg.get('hif_violation_rate_pct', PLACEHOLDER)}%"
+                f"    Unified violation rate : {_pct(lg.get('violation_rate'))}"
             )
             lines.append(
-                f"    NIC (Continuous) rate  : {lg.get('nic_violation_rate_pct', PLACEHOLDER)}%"
+                f"    NIC (Continuous) rate  : {_pct(lg.get('nic_violation_rate'))}"
             )
             lines.append(
-                f"    Rule violation rate    : {lg.get('rule_violation_rate_pct', PLACEHOLDER)}%"
+                f"    Rule violation rate    : {_pct(lg.get('rule_violation_rate'))}"
             )
-            lines.append(
-                f"    Mean penalty           : {lg.get('mean_penalty_pct', PLACEHOLDER)}%"
-            )
+            lines.append(f"    Mean penalty           : {_pct(lg.get('mean_penalty'))}")
             lines.append(
                 f"    Calibrated FRR target  : {lg.get('target_frr', PLACEHOLDER)}"
             )
             lines.append(
-                f"    Violations found       : {lg.get('num_hif_violations', PLACEHOLDER)} (rules mined: {lg.get('num_rules_mined', PLACEHOLDER)})"
+                f"    Violations found       : {lg.get('num_violations', PLACEHOLDER)} (rules mined: {lg.get('num_rules_mined', PLACEHOLDER)})"
             )
 
             top_rules = lg.get("top_violated_rules", [])

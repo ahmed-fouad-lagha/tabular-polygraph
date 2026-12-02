@@ -83,10 +83,10 @@ def _run_cell(
         "seed": seed,
         "n_rows": len(real),
         "retention_pct": round(retention, 1),
-        "ks": agg.get("ks", np.nan),
-        "jcd": agg.get("jcd", np.nan),
-        "mm": agg.get("mm", np.nan),
-        "tvd": agg.get("tvd", np.nan),
+        "ks_complement": agg["ks_complement"],
+        "association_similarity": agg["association_similarity"],
+        "moment_matching": agg["moment_matching"],
+        "tv_complement": agg["tv_complement"],
         "alpha_precision": agg.get("alpha_precision", np.nan),
         "beta_recall": agg.get("beta_recall", np.nan),
         "hif_score": hif_res["hif_score"],
@@ -185,8 +185,8 @@ def run_benchmark(
     summary = (
         df.groupby(["dataset", "generator"])
         .agg(
-            ks_mean=("ks", "mean"),
-            ks_std=("ks", "std"),
+            ks_complement_mean=("ks_complement", "mean"),
+            ks_complement_std=("ks_complement", "std"),
             alpha_mean=("alpha_precision", "mean"),
             alpha_std=("alpha_precision", "std"),
             beta_mean=("beta_recall", "mean"),
@@ -216,7 +216,7 @@ def run_benchmark(
     for _, r in summary.iterrows():
         print(
             f"| {r['dataset']} | {r['generator']} | "
-            f"{r['ks_mean']:.3f} ± {r['ks_std']:.3f} | "
+            f"{r['ks_complement_mean']:.3f} ± {r['ks_complement_std']:.3f} | "
             f"{r['alpha_mean']:.3f} ± {r['alpha_std']:.3f} | "
             f"{r['beta_mean']:.3f} ± {r['beta_std']:.3f} | "
             f"{r['hif_mean']:.3f} ± {r['hif_std']:.3f} | "

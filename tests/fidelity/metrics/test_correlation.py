@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from tabular_polygraph.fidelity.metrics.correlation import Correlation
+from tabular_polygraph.fidelity.metrics.correlation import AssociationSimilarity
 
 
 def test_correlation_identical_data_scores_100():
@@ -9,9 +9,9 @@ def test_correlation_identical_data_scores_100():
     x = rng.normal(size=200)
     real = pd.DataFrame({"a": x, "b": x + rng.normal(scale=0.05, size=200)})
 
-    res = Correlation().compute(real, real.copy(), ["a", "b"])
+    res = AssociationSimilarity().compute(real, real.copy(), ["a", "b"])
 
-    assert res["correlation_distance_score"] == 100.0
+    assert res["association_similarity"] == 1.0
 
 
 def test_correlation_detects_inverted_relationship():
@@ -20,9 +20,9 @@ def test_correlation_detects_inverted_relationship():
     real = pd.DataFrame({"a": x, "b": x})
     syn = pd.DataFrame({"a": x, "b": -x})
 
-    res = Correlation().compute(real, syn, ["a", "b"])
+    res = AssociationSimilarity().compute(real, syn, ["a", "b"])
 
-    assert res["correlation_distance_score"] == 0.0
+    assert res["association_similarity"] == 0.0
 
 
 def test_correlation_handles_mixed_types():
@@ -39,7 +39,7 @@ def test_correlation_handles_mixed_types():
         }
     )
 
-    res = Correlation().compute(real, syn, ["num", "cat"])
+    res = AssociationSimilarity().compute(real, syn, ["num", "cat"])
 
-    assert 0.0 <= res["correlation_distance_score"] <= 100.0
+    assert 0.0 <= res["association_similarity"] <= 1.0
     assert isinstance(res["pairwise_deltas"], dict)

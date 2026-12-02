@@ -22,7 +22,7 @@ def test_marginal_constant_shift_not_perfect():
     df2 = pd.DataFrame({"A": [2.0] * 20})
     mm = MomentMatching().compute(df1, df2, ["A"])["column_scores"]
     assert "A" in mm
-    assert mm["A"] < 100.0
+    assert mm["A"] < 1.0
 
 
 def test_fidelity_marginal_scores():

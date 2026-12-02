@@ -25,7 +25,7 @@ def test_tabular_stylized_facts_basic():
     res = StylizedFacts().compute(real, syn, ["a", "b"])
     assert res["columns_tested"] >= 1
     assert res["mean_score"] is not None
-    assert 0 <= res["mean_score"] <= 100
+    assert 0 <= res["mean_score"] <= 1
 
 
 def test_tabular_stylized_facts_no_numeric():

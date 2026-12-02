@@ -65,6 +65,22 @@
   *synthetic* row, so a generator copying its training data scored ~1; it now
   scores 0 (copula data: 0.84-0.97).
 
+- One convention for all fidelity scores: fractions in [0, 1], higher is
+  better, named for what they compute (percentages are display only).
+  `tvd` -> `tv_complement` (was 100 x (1 - TVD)), `ks_test` ->
+  `ks_complement`, `correlation` (`correlation_distance_score`, 0-100) ->
+  `association_similarity`, moment matching and stylized facts 0-100 -> 0-1,
+  stylized `predictive_parity` -> table-level `correlation_rank_agreement`,
+  HIF metric `*_pct` -> fractions; report section `categorical_tvd` ->
+  `categorical_fit`, summary `ks_score`/`tvd_score`/`joint_score`/`logic_score`
+  -> `ks_complement`/`tv_complement`/`association_similarity`/`hif_score`.
+- Association similarity normalises each pair by its own maximum difference
+  (2 for Spearman pairs, 1 for Cramer's V / correlation ratio); the old
+  normaliser assumed 2 throughout, so categorical and mixed pairs counted at
+  half weight.  Unchanged for all-numeric tables.
+- CLI: per-column KS scores were drawn and printed on a 0-100 scale
+  ("0.85%"); all bars and percentages now come from the 0-1 scores.
+- Experiment helper `aggregate_metrics` no longer swallows metric errors.
 - The privacy module (`privacy_audit`, `--privacy`) is removed.  Checked against
   Anonymeter and a true holdout, its membership-inference, singling-out and
   linkability scores rated a generator that copies its training data as low
