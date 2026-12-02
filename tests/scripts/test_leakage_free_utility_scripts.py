@@ -156,23 +156,22 @@ def test_ablation_utility_is_leakage_free(monkeypatch):
 
 def test_random_filter_matches_the_variants_retention(monkeypatch):
     rec = Recorder()
-    rec.install(monkeypatch, ablation, ["utility_cohort", "generate"])
-    sizes = []
-
-    def utility(train, syn, test, target, seed):
-        sizes.append(len(syn))
-        return {"f1": 0.5}
-
-    monkeypatch.setattr(ablation, "utility_metrics_on_holdout", utility)
-    monkeypatch.setattr(ablation, "auditor", lambda variant, seed: FakeAuditor(rec))
+    rec.install(
+        monkeypatch,
+        ablation,
+        ["utility_cohort", "generate", "utility_metrics_on_holdout"],
+    )
+    kept = []
     monkeypatch.setattr(
-        ablation, "VARIANTS", {"Full (geometric)": ("full", "geometric")}
+        ablation,
+        "random_filter_utility",
+        lambda train, syn, test, target, keep, seed: kept.append(keep) or 0.5,
     )
-    ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
-    # full cohort, train-on-real, the HIF-filtered cohort, then the random draws
-    assert (
-        sizes == [N_REAL, N_TRAIN, N_REAL // 2] + [N_REAL // 2] * ablation.RANDOM_DRAWS
-    )
+    monkeypatch.setattr(ablation, "auditor", lambda variant, seed: FakeAuditor(rec))
+    rows = ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
+    # the fake auditor flags every other row: each variant keeps half
+    assert kept == [N_REAL // 2] * len(ablation.VARIANTS)
+    assert all(r["f1_random"] == 0.5 for r in rows)
 
 
 def test_ablation_does_not_swallow_auditor_errors(monkeypatch):

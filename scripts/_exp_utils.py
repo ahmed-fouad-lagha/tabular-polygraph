@@ -504,6 +504,34 @@ def utility_metrics_on_holdout(
     }
 
 
+RANDOM_FILTER_DRAWS = 5
+
+
+def random_filter_utility(
+    train_real: pd.DataFrame,
+    synthetic: pd.DataFrame,
+    test_real: pd.DataFrame,
+    target: str,
+    keep: int,
+    seed: int,
+    draws: int = RANDOM_FILTER_DRAWS,
+) -> float:
+    """Mean macro-F1 after keeping ``keep`` synthetic rows chosen uniformly at
+    random: the control for a filter that keeps the same number of rows."""
+    if keep < 10:
+        return np.nan
+    scores = []
+    for draw in range(draws):
+        rng = np.random.default_rng([seed, draw])
+        kept = synthetic.iloc[
+            np.sort(rng.choice(len(synthetic), size=keep, replace=False))
+        ]
+        scores.append(
+            utility_metrics_on_holdout(train_real, kept, test_real, target, seed)["f1"]
+        )
+    return float(np.nanmean(scores))
+
+
 def full_cohort(dataset_id: str, n_rows: int, seed: int) -> pd.DataFrame:
     """Real training frame of the full-cohort protocol (scripts 03, 09, 17)."""
     return load_real(dataset_id, n=n_rows, seed=seed).reset_index(drop=True)

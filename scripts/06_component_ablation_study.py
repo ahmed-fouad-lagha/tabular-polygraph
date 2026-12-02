@@ -18,7 +18,7 @@ data; the measured rate on untouched real rows is reported to show it.
   generator and every variant see only the training rows.  Reports macro-F1 on
   the test rows of a model trained on the variant-filtered synthetic rows, the
   retention, the same F1 after a random filter keeping as many rows (mean of
-  ``RANDOM_DRAWS`` draws; this matches retention), F1 of the unfiltered
+  ``RANDOM_FILTER_DRAWS`` draws; this matches retention), F1 of the unfiltered
   cohort, and F1 of a model trained on the real training rows (reference).
 
 Run:
@@ -54,6 +54,7 @@ from _exp_utils import (
     UTILITY_TARGETS,
     full_cohort,
     generate,
+    random_filter_utility,
     utility_cohort,
     utility_metrics_on_holdout,
 )
@@ -75,7 +76,6 @@ VARIANTS: dict[str, tuple[str, str]] = {
     "Full (min)": ("full", "min"),
     "Full (vote)": ("full", "vote"),
 }
-RANDOM_DRAWS = 5
 
 
 def auditor(variant: str, seed: int) -> HIFAuditor:
@@ -125,16 +125,6 @@ def detection_seed(dataset: str, n_rows: int, seed: int, levels: list[float]):
     return rows
 
 
-def random_filter_f1(train, syn, test, target, keep: int, seed: int) -> float:
-    """Mean F1 after keeping ``keep`` synthetic rows chosen uniformly."""
-    scores = []
-    for draw in range(RANDOM_DRAWS):
-        rng = np.random.default_rng([seed, draw])
-        kept = syn.iloc[np.sort(rng.choice(len(syn), size=keep, replace=False))]
-        scores.append(utility_metrics_on_holdout(train, kept, test, target, seed)["f1"])
-    return float(np.nanmean(scores))
-
-
 def utility_seed(dataset: str, n_rows: int, seed: int, generator: str):
     target, _ = UTILITY_TARGETS[dataset]
     train, test, n_synthetic = utility_cohort(dataset, target, n_rows, seed)
@@ -162,11 +152,9 @@ def utility_seed(dataset: str, n_rows: int, seed: int, generator: str):
                 )["f1"]
                 if enough
                 else np.nan,
-                "f1_random": random_filter_f1(
+                "f1_random": random_filter_utility(
                     train, syn, test, target, int(keep.sum()), seed
-                )
-                if enough
-                else np.nan,
+                ),
             }
         )
         print(f"  utility seed {seed} {variant} done", flush=True)

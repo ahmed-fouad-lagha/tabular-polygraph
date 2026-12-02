@@ -227,6 +227,12 @@
   each variant with a random filter at the same retention and reports the
   unfiltered and train-on-real F1 alongside.  It replaces the utility-only
   comparison at differing retention.
+- The leakage-free utility experiment (script 19) compares each filter with
+  a random filter that keeps as many rows (mean of five draws;
+  `random_filter_utility`, shared with script 06) as well as with the
+  unfiltered cohort, both with paired intervals and p-values, and reports a
+  model trained on the real training rows as the reference.  Checkpoints
+  without these fields are rejected instead of upgraded in place.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
