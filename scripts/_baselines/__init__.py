@@ -7,6 +7,7 @@ from .base import CalibratedDetector, Detector, TabularEncoder, is_categorical
 from .datasuite import DataSuiteDetector
 from .density import GMMDetector, IsolationForestDetector, LOFDetector
 from .frac import FRaCDetector
+from .rules import RULE_SETS, LongRulesDetector
 
 __all__ = [
     "CalibratedDetector",
@@ -16,6 +17,8 @@ __all__ = [
     "GMMDetector",
     "IsolationForestDetector",
     "LOFDetector",
+    "LongRulesDetector",
+    "RULE_SETS",
     "TabularEncoder",
     "is_categorical",
 ]
