@@ -4,6 +4,11 @@ For every seed, the real cohort is split before generator or auditor fitting.
 The generator and HIF see only the training partition; synthetic-trained
 downstream models are evaluated only on the untouched real test partition.
 
+Each filter (HIF, and rules mined on the training split) is compared with the
+unfiltered cohort and with a random filter that keeps as many rows (mean of
+``RANDOM_FILTER_DRAWS`` draws), so a gain cannot come from retention alone;
+a model trained on the real training rows gives the reference F1.
+
 Example:
     python scripts/19_leakage_free_utility.py \
         --dataset census_acs --target household_income \
@@ -29,6 +34,7 @@ from _exp_utils import (
     N_SEEDS_PAIRED,
     audit_hif,
     generate,
+    random_filter_utility,
     rule_mask,
     utility_cohort,
     utility_metrics_on_holdout,
@@ -37,33 +43,51 @@ from _exp_utils import (
 FILTERS = ("hif", "rules")  # HIF and the rules-only baseline
 
 
+def _paired(a: pd.Series, b: pd.Series) -> dict:
+    """Mean of a - b over seeds with both, its 95% t-interval and paired p."""
+    valid = a.notna() & b.notna()
+    delta = (a - b)[valid]
+    n = int(valid.sum())
+    if n < 2:
+        return {
+            "n": n,
+            "mean": delta.mean(),
+            "ci_low": np.nan,
+            "ci_high": np.nan,
+            "p": np.nan,
+        }
+    low, high = stats.t.interval(0.95, n - 1, loc=delta.mean(), scale=stats.sem(delta))
+    return {
+        "n": n,
+        "mean": delta.mean(),
+        "ci_low": low,
+        "ci_high": high,
+        "p": stats.ttest_rel(a[valid], b[valid]).pvalue,
+    }
+
+
 def _paired_summary(raw: pd.DataFrame) -> pd.DataFrame:
-    """Paired F1 change of each filter against the unfiltered cohort."""
+    """Paired F1 change of each filter against the unfiltered cohort and
+    against a random filter that keeps as many rows."""
     out = []
     for name in FILTERS:
-        valid = raw.dropna(subset=["f1_full", f"f1_{name}"])
-        delta = valid[f"f1_{name}"] - valid["f1_full"]
-        n = len(valid)
-        if n >= 2:
-            ci_low, ci_high = stats.t.interval(
-                0.95, n - 1, loc=delta.mean(), scale=stats.sem(delta)
+        filtered = raw[f"f1_{name}"]
+        row = {
+            "filter": name,
+            "f1_real_mean": raw["f1_real"].mean(),
+            "f1_full_mean": raw["f1_full"].mean(),
+            "f1_filtered_mean": filtered.mean(),
+            "f1_random_mean": raw[f"f1_random_{name}"].mean(),
+            "retention_mean_pct": raw[f"retention_{name}_pct"].mean(),
+        }
+        for label, other in (
+            ("full", raw["f1_full"]),
+            ("random", raw[f"f1_random_{name}"]),
+        ):
+            row.update(
+                {f"vs_{label}_{k}": v for k, v in _paired(filtered, other).items()}
             )
-            p_value = stats.ttest_rel(valid["f1_full"], valid[f"f1_{name}"]).pvalue
-        else:
-            ci_low = ci_high = p_value = np.nan
-        out.append(
-            {
-                "filter": name,
-                "n_valid_seeds": n,
-                "f1_full_mean": valid["f1_full"].mean(),
-                "f1_filtered_mean": valid[f"f1_{name}"].mean(),
-                "delta_f1_mean": delta.mean(),
-                "retention_mean_pct": valid[f"retention_{name}_pct"].mean(),
-                "paired_ttest_p": p_value,
-                "delta_f1_ci_low": ci_low,
-                "delta_f1_ci_high": ci_high,
-            }
-        )
+        out.append(row)
     return pd.DataFrame(out)
 
 
@@ -92,13 +116,21 @@ def run_experiment(
         )
     if raw_path.exists() and not overwrite:
         existing = pd.read_csv(raw_path)
-        required = {"dataset", "target", "generator", "seed", "test_size", "f1_rules"}
+        required = {
+            "dataset",
+            "target",
+            "generator",
+            "seed",
+            "test_size",
+            "requested_n_rows",
+            "f1_real",
+            *(f"f1_random_{name}" for name in FILTERS),
+        }
         if not required.issubset(existing.columns):
-            raise ValueError(f"Raw checkpoint has an incompatible schema: {raw_path}")
-        # Earlier checkpoints predate this field.  They are compatible only
-        # with the current requested cap and are upgraded in place below.
-        if "requested_n_rows" not in existing.columns:
-            existing["requested_n_rows"] = n_rows
+            raise ValueError(
+                f"Raw checkpoint has an incompatible schema (rerun with "
+                f"--overwrite): {raw_path}"
+            )
         if not (
             (existing["dataset"] == dataset_id).all()
             and (existing["target"] == target).all()
@@ -139,10 +171,18 @@ def run_experiment(
         full = utility_metrics_on_holdout(
             train_real, synthetic, test_real, target, seed
         )
-        filtered, retention = {}, {}
+        # Reference: a model trained on the real training rows themselves.
+        on_real = utility_metrics_on_holdout(
+            train_real, train_real, test_real, target, seed
+        )
+        filtered, retention, random_f1 = {}, {}, {}
         for name, mask in keep.items():
             kept = synthetic.loc[mask].reset_index(drop=True)
             retention[name] = len(kept) / len(synthetic) * 100
+            # Control: a random filter keeping as many rows.
+            random_f1[name] = random_filter_utility(
+                train_real, synthetic, test_real, target, len(kept), seed
+            )
             filtered[name] = (
                 utility_metrics_on_holdout(train_real, kept, test_real, target, seed)
                 if len(kept) >= 10
@@ -164,6 +204,7 @@ def run_experiment(
                 "violation_rate": hif_result["violation_rate"],
                 "f1_full": full["f1"],
                 "accuracy_full": full["accuracy"],
+                "f1_real": on_real["f1"],
                 **{
                     key: value
                     for name in FILTERS
@@ -171,6 +212,7 @@ def run_experiment(
                         (f"retention_{name}_pct", retention[name]),
                         (f"f1_{name}", filtered[name]["f1"]),
                         (f"accuracy_{name}", filtered[name]["accuracy"]),
+                        (f"f1_random_{name}", random_f1[name]),
                     )
                 },
             }

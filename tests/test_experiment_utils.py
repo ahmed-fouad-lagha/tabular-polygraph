@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
@@ -150,6 +151,13 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(
         return np.zeros(len(synthetic))
 
     runner.rule_mask = fake_rule_mask
+
+    def fake_random(train, synthetic, test, target, keep, seed):
+        calls.setdefault("random_keep", []).append(keep)
+        calls["random_train_rows"] = set(train["row_id"])
+        return 0.4
+
+    runner.random_filter_utility = fake_random
     raw_path, summary_path = runner.run_experiment(
         dataset_id="toy",
         target="target",
@@ -164,8 +172,12 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(
     assert calls["generator_rows"] == calls["utility_train_rows"]
     assert calls["generator_rows"] == calls["rule_rows"]  # rules: train rows only
     assert calls["rule_rows"].isdisjoint(calls["utility_test_rows"])
+    assert calls["random_train_rows"] == calls["generator_rows"]
+    assert calls["random_keep"] == [20, 20]  # nothing flagged: both keep all rows
     summary = pd.read_csv(summary_path)
     assert set(summary["filter"]) == {"hif", "rules"}
+    np.testing.assert_allclose(summary["vs_random_mean"], 0.1)  # 0.5 - 0.4
+    assert (summary["f1_real_mean"] == 0.5).all()
     assert raw_path.exists()
     assert summary_path.exists()
 
@@ -399,3 +411,24 @@ def test_benchmark_cohort_splits_only_utility_datasets(monkeypatch) -> None:
     assert (len(train), len(test), n) == (70, 30, 100)
     train, test, n = _exp_utils.benchmark_cohort("no_target", 100, 42)
     assert test is None and len(train) == n == 100
+
+
+def test_random_filter_keeps_the_requested_rows_and_averages_draws(monkeypatch) -> None:
+    import _exp_utils
+
+    sizes, rows_seen = [], []
+
+    def utility(train, syn, test, target, seed):
+        sizes.append(len(syn))
+        rows_seen.append(tuple(syn.index))
+        return {"f1": len(sizes) / 10}
+
+    monkeypatch.setattr(_exp_utils, "utility_metrics_on_holdout", utility)
+    syn = pd.DataFrame({"x": np.arange(50.0)})
+    f1 = _exp_utils.random_filter_utility(syn, syn, syn, "x", keep=20, seed=1)
+    assert sizes == [20] * _exp_utils.RANDOM_FILTER_DRAWS
+    assert len(set(rows_seen)) == _exp_utils.RANDOM_FILTER_DRAWS  # distinct draws
+    assert f1 == pytest.approx(np.mean([0.1, 0.2, 0.3, 0.4, 0.5]))
+    assert np.isnan(
+        _exp_utils.random_filter_utility(syn, syn, syn, "x", keep=5, seed=1)
+    )
