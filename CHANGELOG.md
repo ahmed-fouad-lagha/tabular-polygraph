@@ -197,6 +197,20 @@
   every real row satisfies: Supermarket Sales (four identities, branch-city)
   and Online Purchases (two identities).  Adult, Credit Default and Census
   ACS have no such rules; a test checks every rule against all real rows.
+- The error-detection experiment (script 05) runs HIF and every baseline on
+  one split per seed (model 60%, calibration 20%, evaluation 20%), all
+  calibrated on the same calibration rows to the same false-rejection rate;
+  the baselines were previously given the true corruption rate
+  (`contamination=level`).  Errors are planted into genuine evaluation rows
+  (primary: unmodified rows are verified-valid negatives) and into
+  Gaussian-copula rows (with the negative controls).  It reports precision,
+  recall and F1 at the cut-off, ROC/PR-AUC, the measured false-rejection
+  rate on untouched genuine rows with the HIF layer behind each flag, and
+  attribution accuracy (blamed column among the changed ones) against a
+  random column.  Corruptions return the cells they changed; a selected
+  row that drew its own values back no longer counts as corrupted.  The
+  matched-threshold script (05_heldout_matched_threshold) is removed: every
+  method is now matched on the false-rejection rate.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided

@@ -1,24 +1,21 @@
 # Output layout
 
-## Held-out error-detection experiments
+## Error-detection experiments
 
-- heldout_census_acs/ contains the Census ACS benchmark used for the main
-  held-out error-detection tables.
-- heldout_online_purchases/ contains the separate Online Purchases
-  replication used in the appendix.
+`scripts/05_heldout_error_baselines.py` runs HIF and every baseline
+(`scripts/_baselines`) on the same split, all calibrated to the same
+false-rejection rate on held-out real rows, and writes three files per
+dataset:
 
-Each directory contains the same four artifacts:
+- detection_<dataset>_raw.csv: per seed, cohort (real / synthetic),
+  corruption, level and method: precision, recall, F1, ROC-AUC, PR-AUC, flag
+  rates, and attribution accuracy against a random column.
+- detection_<dataset>_summary.csv: means and standard errors over seeds.
+- detection_<dataset>_genuine_frr.csv: each method's measured false-rejection
+  rate on untouched genuine rows, and the HIF layer behind each such flag.
 
-- heldout_errors_raw.csv: per-seed, per-error-family baseline results.
-- heldout_errors_summary.csv: aggregate baseline metrics.
-- heldout_errors_matched.csv: fixed and matched-operating-point results.
-- heldout_errors_matched_summary.csv: aggregate matched-threshold metrics.
+    python scripts/05_heldout_error_baselines.py --dataset census_acs --output-dir outputs/detection
 
-To regenerate a dataset's set, pass its directory to both held-out scripts.
-For Census ACS, use:
-
-    python scripts/05_heldout_error_baselines.py --dataset census_acs --output-dir outputs/heldout_census_acs
-    python scripts/05_heldout_matched_threshold.py --dataset census_acs --output-dir outputs/heldout_census_acs
-
-Replace census_acs and the output directory with online_purchases and
-outputs/heldout_online_purchases for the replication.
+The heldout_census_acs/ and heldout_online_purchases/ directories hold the
+v1.0.0 results of the earlier protocol (oracle contamination thresholds) and
+are replaced when the experiments are rerun.

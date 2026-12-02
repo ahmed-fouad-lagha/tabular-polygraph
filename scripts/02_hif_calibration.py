@@ -118,7 +118,8 @@ def main() -> None:
             rng = np.random.default_rng(seed * 1000 + int(round(level * 1000)))
 
             if args.strategy == "conditional_swap":
-                syn, labels = conditional_swap(base_syn, real, level, rng)
+                syn, changed = conditional_swap(base_syn, real, level, rng)
+                labels = changed.any(axis=1).to_numpy()
             else:
                 syn = corrupt_permutation(base_syn, cat_cols, num_cols, level, rng)
                 labels = np.zeros(len(syn), dtype=bool)
