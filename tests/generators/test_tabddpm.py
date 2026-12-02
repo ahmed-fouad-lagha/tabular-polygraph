@@ -168,6 +168,8 @@ def test_fit_args_carry_full_configuration():
         lr=1e-3,
         hidden_layers=4,
         hidden_units=1024,
+        weight_decay=0.0,
+        num_timesteps=100,
         seed=7,
     )
     args = gen.fit_args()
@@ -180,6 +182,8 @@ def test_fit_args_carry_full_configuration():
         "--lr": "0.001",
         "--hidden-layers": "4",
         "--hidden-units": "1024",
+        "--weight-decay": "0.0",
+        "--num-timesteps": "100",
     }
 
 

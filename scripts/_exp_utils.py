@@ -71,7 +71,8 @@ NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
 # share of continuous values at the real min/max (real: 0.0945) / mean KS:
 #   synthcity default MLP (3 x 256, lr 2e-3): 0.1435 / 0.0495
 #   4 x 1024, lr 1e-3 (chosen):               0.0983 / 0.0419
-#   4 x 1024, lr 4.7e-4 (TabDDPM paper):      0.1046 / 0.0431
+#   4 x 1024, lr 4.7e-4:                      0.1046 / 0.0431
+# (the last is the original TabDDPM's CatBoost-tuned config for UCI credit).
 # ``scripts/kaggle_tabddpm.py pull`` reports the same diagnostics per cohort.
 GENERATOR_SETTINGS: dict[str, dict] = {
     "tabddpm": {
