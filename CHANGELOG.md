@@ -175,6 +175,12 @@
   functions HIF uses, so all detectors flag at the same false-rejection rate
   on genuine data.  Isolation Forest, LOF and the Gaussian mixture are the
   first detectors on it.
+- FRaC baseline (Noto et al., 2012; `_baselines/frac.py`), implemented from
+  the paper with the authors' DMKD-era code as the reference for unstated
+  details (10-fold out-of-fold error models, smoothed sqrt(n)-bin error
+  histograms padded by one range, confusion matrices with a pseudocount of
+  1, entropy normalisation, linear SVM + RBF SVM + pruned tree summed).
+  Adaptations are listed in the module docstring.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
