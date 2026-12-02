@@ -62,7 +62,7 @@ def run_significance_test(
         full_f1s.append(util_full["f1"])
         full_accs.append(util_full["accuracy"])
 
-        rmask = rule_mask(real, syn, seed)
+        rmask = rule_mask(real, syn)
         syn_rule = syn[rmask < 0.5]
         retentions_rule.append(len(syn_rule) / len(syn) * 100)
         util_rule = (
