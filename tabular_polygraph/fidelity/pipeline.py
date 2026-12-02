@@ -158,6 +158,7 @@ def _downstream(report: FidelityReport, result: dict) -> None:
             tstr_score=result.get("tstr_score", 0.0),
             trr_score=result.get("trr_score", 0.0),
             ratio=result.get("ratio", 0.0),
+            leakage_free=result.get("leakage_free", False),
         )
 
 
@@ -215,6 +216,7 @@ def fidelity_report(
     progress_callback: Any | None = None,
     hif_target_frr: float | None = None,
     hif_config: HIFConfig | None = None,
+    real_holdout: pd.DataFrame | None = None,
 ) -> dict:
     """Run the fidelity pipeline.
 
@@ -248,7 +250,7 @@ def fidelity_report(
     )
 
     pipeline = FidelityPipeline(config)
-    report = pipeline.run(real, synthetic)
+    report = pipeline.run(real, synthetic, real_holdout=real_holdout)
     report_dict = report.to_dict()
 
     return report_dict
@@ -263,13 +265,22 @@ class FidelityPipeline:
         self.config = config or FidelityConfig()
         self._metric_failures: list[str] = []
 
-    def run(self, real: pd.DataFrame, synthetic: pd.DataFrame) -> FidelityReport:
+    def run(
+        self,
+        real: pd.DataFrame,
+        synthetic: pd.DataFrame,
+        real_holdout: pd.DataFrame | None = None,
+    ) -> FidelityReport:
+        """Compute all metrics.  ``real_holdout`` (real rows the generator did
+        not see) makes the downstream TSTR estimate leakage-free."""
         t0 = time.time()
         self._metric_failures = []
         cols = _shared_columns(real, synthetic, self.config.columns)
         real = real[cols].copy()
         # Compare like with like: e.g. codes "06" vs 6 after a CSV round trip.
         syn = align_to_reference(real, synthetic[cols])
+        if real_holdout is not None:
+            real_holdout = align_to_reference(real, real_holdout[cols])
 
         report = FidelityReport(
             dataset_type=self.config.dataset_type,
@@ -287,6 +298,7 @@ class FidelityPipeline:
                 inst = cls(  # type: ignore[call-arg]
                     target_col=self.config.target_col,
                     random_state=self.config.random_state,
+                    real_holdout=real_holdout,
                 )
             elif name == "hif":
                 if (

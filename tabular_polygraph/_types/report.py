@@ -45,6 +45,7 @@ class DownstreamScore:
     tstr_score: float = 0.0
     trr_score: float = 0.0
     ratio: float = 0.0
+    leakage_free: bool = False
     status: str | None = None
     reason: str | None = None
 

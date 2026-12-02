@@ -169,6 +169,13 @@ def main():
         metavar="COL",
         help="Target column for TSTR downstream evaluation",
     )
+    p.add_argument(
+        "--real-holdout",
+        type=str,
+        default=None,
+        metavar="FILE",
+        help="Real rows the generator never saw; makes TSTR leakage-free",
+    )
     p.add_argument("--json", action="store_true", help="Also print JSON output")
     p.add_argument(
         "--output",
