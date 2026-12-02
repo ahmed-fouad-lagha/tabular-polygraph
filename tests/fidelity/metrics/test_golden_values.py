@@ -123,13 +123,14 @@ def test_alpha_beta_identical():
     res = _alpha_beta_case(real, real.copy())
     assert res["alpha_precision"] > 0.99
     assert res["beta_recall"] > 0.99
-    assert res["authenticity"] > 0.99
+    # An exact copy is memorisation: no synthetic row is authentic.
+    assert res["authenticity"] == 0.0
 
 
-def test_alpha_beta_authenticity_discriminates_mode_collapse():
-    """Regression test for the inverted-authenticity bug: authenticity must
-    fall sharply when synthetic data collapses onto a corner of the real
-    support."""
+def test_alpha_beta_beta_recall_discriminates_mode_collapse():
+    """Collapse onto a corner of the real support is a coverage failure, which
+    beta-recall must detect.  Authenticity measures memorisation instead:
+    fresh draws in a corner are not copies, so it stays moderate."""
     rng = np.random.default_rng(3)
     n = 1500
     real = pd.DataFrame(
@@ -148,4 +149,4 @@ def test_alpha_beta_authenticity_discriminates_mode_collapse():
     )
     res = _alpha_beta_case(real, collapsed)
     assert res["beta_recall"] < 0.7
-    assert res["authenticity"] < 0.2
+    assert 0.2 < res["authenticity"] < 0.8

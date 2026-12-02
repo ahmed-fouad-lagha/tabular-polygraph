@@ -110,6 +110,24 @@ def alpha_beta_scores(
     return float(alpha_precision), float(beta_recall)
 
 
+def authenticity_score(X: np.ndarray, X_syn: np.ndarray) -> float:
+    """Authenticity (Alaa et al., ICML 2022): share of authentic synthetic rows.
+
+    For a synthetic row, let x* be its nearest real row.  The synthetic row is
+    authentic if it is farther from x* than x* is from its own nearest other
+    real row; otherwise it sits as close to a training record as real records
+    sit to each other, i.e. it looks memorised.  An exact copy (distance 0) is
+    never authentic.  (synthcity 0.2.12 indexes the real-to-real distances by
+    synthetic indices here, so this follows the paper, not that code.)
+    """
+    real_to_real = NearestNeighbors(n_neighbors=2, p=2).fit(X).kneighbors(X)[0][:, 1]
+    synth_to_real, nearest_real = (
+        NearestNeighbors(n_neighbors=1, p=2).fit(X).kneighbors(X_syn)
+    )
+    authentic = synth_to_real[:, 0] > real_to_real[nearest_real[:, 0]]
+    return float(authentic.mean())
+
+
 @register
 class AlphaBeta(Metric):
     name = "alpha_beta"
@@ -144,11 +162,7 @@ class AlphaBeta(Metric):
             return {"alpha_precision": None, "beta_recall": None, "authenticity": None}
 
         alpha_precision, beta_recall = alpha_beta_scores(X, X_syn)
-        nbrs_real = NearestNeighbors(n_neighbors=1, p=2).fit(X)
-        synth_to_real_d = nbrs_real.kneighbors(X_syn)[0][:, 0]
-        nbrs_synth = NearestNeighbors(n_neighbors=2, p=2).fit(X_syn)
-        synth_to_synth_d = nbrs_synth.kneighbors(X_syn)[0][:, 1]
-        authenticity = float((synth_to_real_d < synth_to_synth_d).mean())
+        authenticity = authenticity_score(X, X_syn)
 
         return {
             "alpha_precision": float(alpha_precision),
