@@ -177,12 +177,18 @@ _GENERATOR_LIBRARIES: dict[str, tuple[str, ...]] = {
 
 
 def _library_versions(generator: str) -> dict[str, str]:
+    """Release versions of the generating libraries.
+
+    A local build tag (e.g. torch ``2.14.1+cu130`` vs ``+cu126``) is dropped:
+    CPU and CUDA builds of one release share a cache key, so cohorts made on
+    machines with different drivers are recognised as the same recipe.
+    """
     from importlib.metadata import PackageNotFoundError, version
 
     out = {}
     for lib in _GENERATOR_LIBRARIES.get(generator, ()):
         try:
-            out[lib] = version(lib)
+            out[lib] = version(lib).split("+")[0]
         except PackageNotFoundError:
             out[lib] = "missing"
     return out

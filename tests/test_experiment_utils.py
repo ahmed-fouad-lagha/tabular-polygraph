@@ -329,7 +329,7 @@ def test_tabddpm_recipe_covers_its_libraries_and_model_code(monkeypatch) -> None
 
     recipe = _exp_utils.cohort_recipe("tabddpm", None)
     assert recipe["libraries"] == {
-        lib: version(lib) for lib in ("torch", "numpy", "scikit-learn")
+        lib: version(lib).split("+")[0] for lib in ("torch", "numpy", "scikit-learn")
     }
     assert recipe["settings"] == dict(
         sorted(_exp_utils.GENERATOR_SETTINGS["tabddpm"].items())
@@ -432,3 +432,17 @@ def test_random_filter_keeps_the_requested_rows_and_averages_draws(monkeypatch) 
     assert np.isnan(
         _exp_utils.random_filter_utility(syn, syn, syn, "x", keep=5, seed=1)
     )
+
+
+def test_cpu_and_cuda_builds_share_a_cache_key(monkeypatch) -> None:
+    import importlib.metadata
+
+    import _exp_utils
+
+    real = pd.DataFrame({"a": ["x", "y"] * 50, "b": np.arange(100.0)})
+    monkeypatch.setattr(importlib.metadata, "version", lambda lib: "2.14.1+cu130")
+    cuda13 = _exp_utils.cohort_cache_path(real, 50, 1, "tabddpm")
+    monkeypatch.setattr(importlib.metadata, "version", lambda lib: "2.14.1+cu126")
+    assert _exp_utils.cohort_cache_path(real, 50, 1, "tabddpm") == cuda13
+    monkeypatch.setattr(importlib.metadata, "version", lambda lib: "2.15.0+cu126")
+    assert _exp_utils.cohort_cache_path(real, 50, 1, "tabddpm") != cuda13

@@ -167,7 +167,8 @@
 - CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).
 - Generated cohorts and training-loss traces are cached on disk.  The cache key
   covers the full recipe: training data, generator, seed, epochs, settings,
-  versions of the generating libraries, a
+  release versions of the generating libraries (local build tags such as
+  torch's `+cu130` are dropped, so CPU and CUDA builds share a key), a
   fingerprint of the generator's source code, and `CACHE_VERSION`.  Cached
   files are validated on read (rows, columns), each has a `.json` record of
   how it was made (including the device: local or Kaggle GPU), and
