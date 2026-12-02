@@ -134,11 +134,6 @@ def main():
         help="Comma-separated columns to drop before fit/eval, e.g. tract_id,customer_id",
     )
     p.add_argument(
-        "--privacy",
-        action="store_true",
-        help="Run TAMIS privacy audit (membership inference, singling-out, linkability)",
-    )
-    p.add_argument(
         "-v", "--verbose", action="store_true", help="Enable detailed debug logs"
     )
     p.add_argument(
@@ -233,11 +228,6 @@ def main():
         default=2,
         metavar="N",
         help="Maximum antecedent size for mined logical rules (default: 2)",
-    )
-    p.add_argument(
-        "--privacy",
-        action="store_true",
-        help="Run TAMIS privacy audit (membership inference, singling-out, linkability)",
     )
     p.add_argument(
         "-v", "--verbose", action="store_true", help="Enable detailed debug logs"

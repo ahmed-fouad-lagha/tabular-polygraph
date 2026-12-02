@@ -75,7 +75,7 @@ The experiment scripts pick up `.venv-tabddpm/` automatically.
 
 ## Quick Start
 
-Evaluate synthetic data against real reference data. The evaluation reports fidelity metrics and the HIF integrity diagnostic; downstream utility is included when a target is supplied, and privacy auditing is opt-in.
+Evaluate synthetic data against real reference data. The evaluation reports fidelity metrics and the HIF integrity diagnostic; downstream utility is included when a target is supplied.
 
 > **Reproducibility:** pinned dataset snapshots are bundled in `data/cache/*.parquet`.
 > `load_dataset` uses these snapshots by default, so bundled experiment runs can be

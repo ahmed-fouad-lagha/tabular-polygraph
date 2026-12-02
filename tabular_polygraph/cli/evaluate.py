@@ -57,7 +57,6 @@ def cmd_evaluate(args):
         hif_depth=getattr(args, "hif_depth", 12),
         random_state=args.seed,
         verbose=getattr(args, "verbose", False),
-        include_privacy=getattr(args, "privacy", False),
         **rule_params,
         **hif_options,
     )
