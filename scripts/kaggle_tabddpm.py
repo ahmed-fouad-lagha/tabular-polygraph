@@ -1,9 +1,9 @@
 """Train TabDDPM cohorts on a Kaggle GPU and place them in the synthetic cache.
 
 Kaggle is only an accelerator: ``prepare`` builds exactly the training frames
-the benchmark uses (``benchmark_cohort``) and a wheel of this package, ``push``
+the benchmark uses (``benchmark_cohort``) and a copy of this package, ``push``
 uploads them as a private dataset and starts a private GPU kernel that runs
-``TabDDPMGenerator`` from that wheel (the same code as local runs), and
+``TabDDPMGenerator`` from that copy (the same code as local runs), and
 ``pull`` writes the samples into ``SYNTH_CACHE_DIR`` under the names
 ``generate()`` looks up, with the remote torch/CUDA/GPU in their metadata.
 Any cohort that is missing is simply trained locally by the experiment script.
@@ -33,7 +33,6 @@ import json
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -60,6 +59,15 @@ from _exp_utils import (
 from tabular_polygraph.generators import TabDDPMGenerator
 
 DEFAULT_BUNDLE = ROOT / "data" / "kaggle_tabddpm"
+# What ``pip install`` needs to build the package (tracked files only).
+PACKAGE_FILES = (
+    "tabular_polygraph",
+    "pyproject.toml",
+    "README.md",
+    "LICENSE",
+    "LICENSE-Apache-2.0",
+    "NOTICE",
+)
 DATASET_SLUG = "tabular-polygraph-tabddpm-jobs"
 KERNEL_SLUG = "tabular-polygraph-tabddpm"
 # Candidate TabDDPM configurations for ``compare``: overrides on top of
@@ -180,16 +188,21 @@ def prepare(args: argparse.Namespace) -> None:
 def _write_bundle(bundle: Path, jobs: list[dict]) -> None:
     data_dir = bundle / "dataset"
     (data_dir / "jobs.json").write_text(json.dumps(jobs, indent=1))
-    # The kernel runs TabDDPMGenerator from a wheel of this checkout, built
-    # via an sdist so no stale build/ directory can leak into it.
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(
-            ["uv", "build", "--out-dir", tmp, str(ROOT)],
-            check=True,
-            capture_output=True,
-        )
-        (wheel,) = Path(tmp).glob("tabular_polygraph-*.whl")
-        shutil.copy(wheel, data_dir)
+    # The kernel installs this checkout's package from its tracked source
+    # files.  Plain files, not a wheel: Kaggle unpacks archives (a wheel is a
+    # zip) when it mounts a dataset.
+    package_dir = data_dir / "package"
+    tracked = subprocess.run(
+        ["git", "ls-files", *PACKAGE_FILES],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    for rel in tracked:
+        target = package_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, target)
 
     user = _username()
     (data_dir / "dataset-metadata.json").write_text(

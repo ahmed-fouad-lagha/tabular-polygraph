@@ -158,8 +158,9 @@
   for datasets with a utility target, every sampled row otherwise.  It used
   to also train TabDDPM on the full sample of the utility datasets, cohorts
   no experiment reads.
-- `kaggle_tabddpm.py` runs TabDDPM on a Kaggle GPU from a wheel of the
-  checkout (the same `TabDDPMGenerator` code path as local runs); each
+- `kaggle_tabddpm.py` runs TabDDPM on a Kaggle GPU from the checkout's
+  tracked package source, installed by the kernel (the same
+  `TabDDPMGenerator` code path as local runs); each
   cohort's metadata records the remote torch, CUDA and GPU.  `compare`
   trains candidate configurations (e.g. `weight_decay`, `num_timesteps`) on
   one seed and `pull` reports their convergence diagnostics without caching
