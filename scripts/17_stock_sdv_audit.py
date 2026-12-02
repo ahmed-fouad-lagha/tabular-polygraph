@@ -11,7 +11,7 @@ audit, and (b) run the identity-verification projection protocol of
 script 09.
 
 Run:
-    python scripts/17_stock_sdv_audit.py --seeds 10
+    python scripts/17_stock_sdv_audit.py
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import aggregate_metrics, audit_hif, full_cohort
+from _exp_utils import N_SEEDS, aggregate_metrics, audit_hif, full_cohort
 
 TOLERANCE = 1e-3
 
@@ -164,7 +164,7 @@ def run_experiment(n_seeds: int, output_dir: Path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS)
     parser.add_argument("--output-dir", default="outputs")
     args = parser.parse_args()
     run_experiment(args.seeds, Path(args.output_dir))

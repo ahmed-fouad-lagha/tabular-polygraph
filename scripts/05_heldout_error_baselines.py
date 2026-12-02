@@ -14,7 +14,7 @@ cohort (see ``_corruptions.py``):
 
 Run:
     python scripts/05_heldout_error_baselines.py --dataset census_acs --rows 2000 \
-      --seeds 10 --corruption-levels 0.4
+      --corruption-levels 0.4
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _corruptions import CONTROL_TYPES, ERROR_TYPES
-from _exp_utils import audit_hif, full_cohort, generate
+from _exp_utils import N_SEEDS, audit_hif, full_cohort, generate
 
 
 def _encode_for_outlier_detection(
@@ -308,7 +308,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Held-out error type experiment")
     parser.add_argument("--dataset", default="census_acs")
     parser.add_argument("--rows", type=int, default=2000)
-    parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS)
     parser.add_argument("--corruption-levels", default="0.4")
     parser.add_argument(
         "--output-dir",

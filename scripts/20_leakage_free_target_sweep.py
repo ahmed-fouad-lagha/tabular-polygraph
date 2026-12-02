@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import (
+    N_SEEDS_PAIRED,
     generate,
     utility_cohort,
     utility_metrics_on_holdout,
@@ -151,7 +152,7 @@ def run(n_seeds: int, output_dir: Path) -> tuple[Path, Path]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS_PAIRED)
     parser.add_argument(
         "--output-dir", type=Path, default=PROJECT_ROOT / "outputs/leakage_free"
     )

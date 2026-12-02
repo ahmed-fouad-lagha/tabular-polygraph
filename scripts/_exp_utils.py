@@ -62,6 +62,14 @@ UTILITY_TARGETS: dict[str, tuple[str, str]] = {
     "credit": ("default_payment", "classification"),
     "census_acs": ("household_income", "classification"),
 }
+# Seeds per experiment (42, 43, ...).  Experiments whose downstream-utility
+# differences are tested pairwise across seeds use N_SEEDS_PAIRED: the
+# benchmark (03, tested by 15), the ablation (06), the threshold sweep (10)
+# and the leakage-free scripts (19-22).  With 5 seeds a two-sided Wilcoxon
+# signed-rank test cannot go below p = 0.0625.  Descriptive experiments
+# (02, 05, 07, 09, 17, 18) use N_SEEDS.
+N_SEEDS = 5
+N_SEEDS_PAIRED = 10
 IDENTITY_DATASETS: tuple[str, ...] = ("online_purchases", "supermarket_sales")
 NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
 # Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.

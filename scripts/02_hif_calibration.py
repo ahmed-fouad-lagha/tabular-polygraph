@@ -14,7 +14,7 @@ Records HIF, JCD, moment-matching, KS, and rule-violation rate per level.
 
 Run:
     python scripts/02_hif_calibration.py --dataset census_acs --rows 2000 \
-      --seeds 42,43,44 --levels 0,0.1,0.2,0.4,0.6 --strategy permutation
+      --levels 0,0.1,0.2,0.4,0.6 --strategy permutation
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _corruptions import conditional_swap
-from _exp_utils import aggregate_metrics, audit_hif, full_cohort, generate
+from _exp_utils import N_SEEDS, aggregate_metrics, audit_hif, full_cohort, generate
 
 
 def corrupt_permutation(
@@ -76,7 +76,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="HIF calibration experiment")
     parser.add_argument("--dataset", type=str, default="census_acs")
     parser.add_argument("--rows", type=int, default=2000)
-    parser.add_argument("--seeds", type=str, default="42,43,44")
+    parser.add_argument(
+        "--seeds", type=str, default=",".join(str(42 + i) for i in range(N_SEEDS))
+    )
     parser.add_argument("--levels", type=str, default="0,0.1,0.2,0.4,0.6")
     parser.add_argument(
         "--strategy",

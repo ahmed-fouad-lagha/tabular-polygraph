@@ -17,7 +17,7 @@ at contamination = level.
 
 Run:
     python scripts/05_heldout_matched_threshold.py --dataset census_acs --rows 2000 \
-      --seeds 42,43,44,45,46,47,48,49,50,51 --corruption-levels 0.4
+      --corruption-levels 0.4
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 # ruff: noqa: E402
+from _exp_utils import N_SEEDS
 
 _spec = importlib.util.spec_from_file_location(
     "heldout_baselines", SCRIPTS_DIR / "05_heldout_error_baselines.py"
@@ -171,7 +172,9 @@ if __name__ == "__main__":
     )
     parser.add_argument("--dataset", default="census_acs")
     parser.add_argument("--rows", type=int, default=2000)
-    parser.add_argument("--seeds", default="42,43,44,45,46,47,48,49,50,51")
+    parser.add_argument(
+        "--seeds", default=",".join(str(42 + i) for i in range(N_SEEDS))
+    )
     parser.add_argument("--corruption-levels", default="0.4")
     parser.add_argument(
         "--output-dir",
