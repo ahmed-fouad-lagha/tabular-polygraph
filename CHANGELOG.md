@@ -283,6 +283,10 @@
   filter at the same retention, HIF's flag rate on synthetic rows, and its
   false-rejection rate on held-out genuine rows.  Gaps compare groups with
   at least 30 rows.
+- TabDDPM configuration study (script 24, new): each candidate
+  (`TABDDPM_CANDIDATES`, now in `_exp_utils` with `convergence_diagnostics`)
+  is trained on one seed's benchmark frames and scored by convergence
+  diagnostics only; runs on a local GPU when one is available.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided

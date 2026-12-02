@@ -14,7 +14,7 @@ Usage:
     python scripts/kaggle_tabddpm.py status
     python scripts/kaggle_tabddpm.py pull
 
-``compare`` trains candidate configurations (``CANDIDATES``) on one seed;
+``compare`` trains candidate configurations (``TABDDPM_CANDIDATES``) on one seed;
 ``pull`` reports their diagnostics and caches nothing.
 
 ``pull`` also reports, per cohort, convergence diagnostics (share of values
@@ -35,9 +35,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-from scipy.stats import ks_2samp
 
 SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
@@ -50,10 +48,12 @@ from _exp_utils import (
     GENERATOR_SETTINGS,
     N_SEEDS_PAIRED,
     SYNTH_CACHE_DIR,
+    TABDDPM_CANDIDATES,
     _atomic_write,
     benchmark_cohort,
     cohort_cache_path,
     cohort_recipe,
+    convergence_diagnostics,
     write_cohort_metadata,
 )
 from tabular_polygraph.generators import TabDDPMGenerator
@@ -68,16 +68,6 @@ PACKAGE_FILES = (
 )
 DATASET_SLUG = "tabular-polygraph-tabddpm-jobs"
 KERNEL_SLUG = "tabular-polygraph-tabddpm"
-# Candidate TabDDPM configurations for ``compare``: overrides on top of
-# GENERATOR_SETTINGS["tabddpm"].  Chosen by convergence diagnostics only,
-# never by HIF.  Weight decay 0 and T = 100 follow the original TabDDPM
-# implementation's tuned configurations for small datasets.
-CANDIDATES: dict[str, dict] = {
-    "settings": {},
-    "wd0": {"weight_decay": 0.0},
-    "wd0_T100": {"weight_decay": 0.0, "num_timesteps": 100},
-    "wd0_lr3e-4": {"weight_decay": 0.0, "lr": 3e-4},
-}
 
 
 def _kaggle(*args: str) -> str:
@@ -128,14 +118,14 @@ def _job(
 
 
 def compare(args: argparse.Namespace) -> None:
-    """Candidate configurations (CANDIDATES) on seed ``args.seed`` of each
+    """Candidate configurations (TABDDPM_CANDIDATES) on seed ``args.seed`` of each
     dataset's benchmark frame; ``pull`` reports their diagnostics only."""
     data_dir = _new_bundle(args.bundle)
     jobs = []
     for dataset in args.datasets:
         train, _, n = benchmark_cohort(dataset, args.rows, args.seed)
-        for name in args.variants or CANDIDATES:
-            kwargs = {**GENERATOR_SETTINGS["tabddpm"], **CANDIDATES[name]}
+        for name in args.variants or TABDDPM_CANDIDATES:
+            kwargs = {**GENERATOR_SETTINGS["tabddpm"], **TABDDPM_CANDIDATES[name]}
             job_id = f"compare_{dataset}_{name}"
             jobs.append(
                 _job(
@@ -342,40 +332,6 @@ def pull(args: argparse.Namespace) -> None:
         print(table.to_string(index=False))
 
 
-def convergence_diagnostics(real: pd.DataFrame, syn: pd.DataFrame) -> dict:
-    """Divergence check over continuous columns (> 20 distinct real values).
-
-    An undertrained TabDDPM diverges in reverse diffusion and its values are
-    clipped to the column min/max, so the share of synthetic values at the
-    real min/max rises well above the real share; mean KS rises with it.
-    """
-    num = [
-        c
-        for c in real.columns
-        if pd.api.types.is_numeric_dtype(real[c]) and real[c].nunique() > 20
-    ]
-    if not num:
-        return {"share_at_min_or_max": np.nan, "real_share": np.nan, "mean_ks": np.nan}
-
-    def at_bounds(frame: pd.DataFrame) -> float:
-        return float(
-            np.mean(
-                [
-                    ((frame[c] >= real[c].max()) | (frame[c] <= real[c].min())).mean()
-                    for c in num
-                ]
-            )
-        )
-
-    return {
-        "share_at_min_or_max": round(at_bounds(syn), 4),
-        "real_share": round(at_bounds(real), 4),
-        "mean_ks": round(
-            float(np.mean([ks_2samp(real[c], syn[c]).statistic for c in num])), 4
-        ),
-    }
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--bundle", type=Path, default=DEFAULT_BUNDLE)
@@ -388,7 +344,7 @@ def main() -> None:
     p.set_defaults(func=prepare)
     c = sub.add_parser("compare", help="candidate configurations (no caching)")
     c.add_argument("--datasets", nargs="+", required=True)
-    c.add_argument("--variants", nargs="*", choices=list(CANDIDATES))
+    c.add_argument("--variants", nargs="*", choices=list(TABDDPM_CANDIDATES))
     c.add_argument("--rows", type=int, default=2000)
     c.add_argument("--seed", type=int, default=42)
     c.set_defaults(func=compare)

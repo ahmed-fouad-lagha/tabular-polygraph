@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from scipy.stats import ks_2samp
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import accuracy_score, f1_score
@@ -95,6 +96,17 @@ GENERATOR_SETTINGS: dict[str, dict] = {
         "hidden_layers": 4,
         "hidden_units": 1024,
     },
+}
+
+# Candidate TabDDPM configurations (``kaggle_tabddpm.py compare``, script 24): overrides on top of
+# GENERATOR_SETTINGS["tabddpm"].  Chosen by convergence diagnostics only,
+# never by HIF.  Weight decay 0 and T = 100 follow the original TabDDPM
+# implementation's tuned configurations for small datasets.
+TABDDPM_CANDIDATES: dict[str, dict] = {
+    "settings": {},
+    "wd0": {"weight_decay": 0.0},
+    "wd0_T100": {"weight_decay": 0.0, "num_timesteps": 100},
+    "wd0_lr3e-4": {"weight_decay": 0.0, "lr": 3e-4},
 }
 
 # CTGAN/TVAE training budget (the CTGAN/SDV default).  Loss traces are written
@@ -675,3 +687,37 @@ def aggregate_metrics(
         value = coverage.get(key)
         out[key] = np.nan if value is None else value
     return out
+
+
+def convergence_diagnostics(real: pd.DataFrame, syn: pd.DataFrame) -> dict:
+    """Divergence check over continuous columns (> 20 distinct real values).
+
+    An undertrained TabDDPM diverges in reverse diffusion and its values are
+    clipped to the column min/max, so the share of synthetic values at the
+    real min/max rises well above the real share; mean KS rises with it.
+    """
+    num = [
+        c
+        for c in real.columns
+        if pd.api.types.is_numeric_dtype(real[c]) and real[c].nunique() > 20
+    ]
+    if not num:
+        return {"share_at_min_or_max": np.nan, "real_share": np.nan, "mean_ks": np.nan}
+
+    def at_bounds(frame: pd.DataFrame) -> float:
+        return float(
+            np.mean(
+                [
+                    ((frame[c] >= real[c].max()) | (frame[c] <= real[c].min())).mean()
+                    for c in num
+                ]
+            )
+        )
+
+    return {
+        "share_at_min_or_max": round(at_bounds(syn), 4),
+        "real_share": round(at_bounds(real), 4),
+        "mean_ks": round(
+            float(np.mean([ks_2samp(real[c], syn[c]).statistic for c in num])), 4
+        ),
+    }
