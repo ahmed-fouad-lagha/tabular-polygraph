@@ -151,6 +151,9 @@
   `num_timesteps` (default 1000).  `kaggle_tabddpm.py compare` trains
   candidate configurations on one seed and `pull` reports their
   convergence diagnostics without caching them.
+- TabDDPM joins the arithmetic-identity check (script 09); its frames are
+  the benchmark frames, so it reuses the benchmark cohorts.  The benchmark
+  (script 03) defaults to 5 seeds.
 - Held-out corruption experiments (05, 05_matched): every (seed, strategy,
   level) cell has its own random stream and both scripts build cohorts with
   the same functions (`seed_cohort`, `corrupt`).  05_matched loaded the seed-42
