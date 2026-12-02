@@ -31,9 +31,8 @@ from _exp_utils import (
     UTILITY_TARGETS,
     aggregate_metrics,
     audit_hif,
-    full_cohort,
+    benchmark_cohort,
     generate,
-    utility_cohort,
     utility_metrics_on_holdout,
 )
 
@@ -56,11 +55,7 @@ def _run_cell(
     generator, the fidelity metrics and HIF see only the real training split,
     and downstream F1 is measured on the untouched real test split.
     """
-    if target is None:
-        real, test = full_cohort(ds_id, n_rows, seed), None
-        n_synthetic = len(real)
-    else:
-        real, test, n_synthetic = utility_cohort(ds_id, target, n_rows, seed)
+    real, test, n_synthetic = benchmark_cohort(ds_id, n_rows, seed)
     syn = generate(real, n_synthetic, seed, gen_name)
     syn = syn[real.columns.intersection(syn.columns).tolist()]
 
@@ -255,7 +250,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--generators",
         default="gaussian,vine",
-        help="Comma-separated: gaussian,vine,ctgan,tvae",
+        help="Comma-separated: gaussian,vine,ctgan,tvae,tabddpm",
     )
     parser.add_argument("--output-dir", default="outputs")
     parser.add_argument("--workers", type=int, default=1)

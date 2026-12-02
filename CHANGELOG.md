@@ -142,6 +142,11 @@
   values at the real min/max, mean KS) to `diagnostics.csv`.  The one-off
   `probe` command that chose the TabDDPM configuration is removed; the
   candidates and their scores are recorded next to `GENERATOR_SETTINGS`.
+  `prepare` builds exactly the frames the benchmark (script 03) fits its
+  generators on, through the shared `benchmark_cohort`: the training split
+  for datasets with a utility target, every sampled row otherwise.  It used
+  to also train TabDDPM on the full sample of the utility datasets, cohorts
+  no experiment reads.
 - Held-out corruption experiments (05, 05_matched): every (seed, strategy,
   level) cell has its own random stream and both scripts build cohorts with
   the same functions (`seed_cohort`, `corrupt`).  05_matched loaded the seed-42
