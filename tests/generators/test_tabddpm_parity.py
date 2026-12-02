@@ -100,4 +100,8 @@ def test_ancestral_sample_under_the_same_seed(model):
     torch.manual_seed(5)
     sample = model.sample(64)
     np.testing.assert_array_equal(sample[:, 3:].numpy(), REF["sample"][:, 3:])
-    np.testing.assert_allclose(sample[:, :3].numpy(), REF["sample"][:, :3], atol=1e-4)
+    # Random weights make the chain grow to ~1e5; float32 rounding differs
+    # between CPUs (BLAS, instruction set), so the match is relative.
+    np.testing.assert_allclose(
+        sample[:, :3].numpy(), REF["sample"][:, :3], rtol=1e-4, atol=1e-4
+    )
