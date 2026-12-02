@@ -261,6 +261,10 @@ class NeighborInvariantContinuity:
             y = continuous_df[col].values
             valid_mask = ~np.isnan(y)
             if not valid_mask.any():
+                # Missing values carry no evidence (raw 0), as below; the
+                # column stays so every frame is scored on the same columns.
+                self.column_raw[col] = np.zeros(len(y))
+                self.column_penalties[col] = np.zeros(len(y))
                 continue
 
             y_valid = y[valid_mask]

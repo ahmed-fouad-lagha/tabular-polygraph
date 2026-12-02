@@ -86,6 +86,7 @@ class HIFAuditor:
         self._real_binned: pd.DataFrame | None = None
         self._cal_raw: dict[str, np.ndarray] = {}
         self._cal_validity: np.ndarray = np.empty(0)
+        self._layers: list[str] = []  # active layers, fixed at calibration
         self._is_fitted: bool = False
 
     # ── fitting ────────────────────────────────────────────────────────────
@@ -201,7 +202,10 @@ class HIFAuditor:
         raw = self._layer_scores(cal)
         self._cal_raw = {k: v["raw"] for k, v in raw.items()}
         self.n_calibration = len(cal)
-        layers = self._active_layers(raw)
+        # The layers are fixed here and reused when scoring, so calibration
+        # and scoring always aggregate the same layers.
+        self._layers = self._active_layers(raw)
+        layers = self._layers
         pv = self._pvalues(raw, layers, calibration=True)
         self._cal_validity = self._aggregate(pv, layers, len(cal))
         self.threshold = frr_threshold(self._cal_validity, cfg.target_frr)
@@ -323,7 +327,10 @@ class HIFAuditor:
         if callable(progress_callback):
             progress_callback(2, 2, "Calibrating and aggregating...")
 
-        layers = self._active_layers(raw)
+        layers = self._layers
+        missing = [k for k in layers if k not in raw]
+        if missing:
+            raise RuntimeError(f"layers {missing} produced no scores for these rows")
         pv = self._pvalues(raw, layers)
         validity = self._aggregate(pv, layers, n)
         flags = validity < self.threshold

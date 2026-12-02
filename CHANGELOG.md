@@ -115,6 +115,12 @@
 - Fix: the hyperparameter sweep (script 07) counted a re-drawn row as
   corrupted even when it drew its own values back, biasing recall low; rows
   now count only if a value changed.
+- Fix: HIF fixes its active layers at calibration and scores every frame
+  on them; NIC keeps every fitted column, scoring missing values as no
+  evidence even when a whole column is missing (it used to drop the column,
+  so calibration and scoring could aggregate different layers or columns),
+  and binned columns keep object dtype when every value is missing (an
+  all-missing numeric column crashed the sentinel encoder).
 - `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
   confidence and held-out confidence, and its matches, violations and
   empirical confidence on any rows (e.g. fresh genuine rows, to check that

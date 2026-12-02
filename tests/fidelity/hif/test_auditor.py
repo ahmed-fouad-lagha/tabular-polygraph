@@ -212,3 +212,21 @@ def test_rule_statistics_report_each_rules_record_on_given_rows():
 def test_rule_statistics_need_a_fitted_auditor():
     with pytest.raises(RuntimeError, match="fitted"):
         HIFAuditor(HIFConfig()).rule_statistics(_mixed(10, 0))
+
+
+def test_layers_are_fixed_at_calibration_whatever_is_missing_later():
+    """Regression: NIC skipped an all-missing column, so calibration and
+    scoring could use different layers (KeyError) or different columns."""
+    real = _mixed(800, 0)
+    cal = _mixed(200, 1).assign(x=np.nan, y=np.nan)  # every numeric value missing
+    auditor = HIFAuditor(HIFConfig(random_state=0)).fit(real, calibration_data=cal)
+    result = auditor.score(_mixed(100, 2))  # NIC has values here
+    assert len(result["row_flags"]) == 100
+
+    auditor = HIFAuditor(HIFConfig(random_state=0)).fit(
+        real, calibration_data=_mixed(200, 1)
+    )
+    rows = _mixed(100, 3).assign(y=np.nan)  # one numeric column missing in scoring
+    result = auditor.score(rows)
+    assert set(auditor.nic_auditor.column_raw) == set(auditor.nic_auditor.regressors)
+    assert "nic" in result["active_layers"]

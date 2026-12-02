@@ -92,3 +92,18 @@ def test_float_copy_of_integer_column_is_not_flagged():
     same = hif_score(real.iloc[:700], real.iloc[700:], random_state=0)
     cast = hif_score(real.iloc[:700], as_float.iloc[700:], random_state=0)
     assert np.array_equal(same["row_flags"], cast["row_flags"])
+
+
+def test_binned_columns_are_text_even_when_every_value_is_missing():
+    import numpy as np
+    import pandas as pd
+
+    from tabular_polygraph.fidelity.hif.binning import apply_binning, fit_binning
+
+    real = pd.DataFrame({"x": np.linspace(0, 1, 200), "g": ["a", "b"] * 100})
+    edges = fit_binning(real, ["x", "g"])
+    out = apply_binning(
+        pd.DataFrame({"x": [np.nan] * 3, "g": [None] * 3}), ["x", "g"], edges
+    )
+    assert all(pd.api.types.is_object_dtype(t) for t in out.dtypes)
+    assert out.isna().all().all()
