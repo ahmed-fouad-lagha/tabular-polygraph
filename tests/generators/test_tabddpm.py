@@ -116,7 +116,7 @@ def test_denoiser_has_the_requested_layer_widths():
 
 def test_batch_larger_than_the_table_is_the_whole_table(monkeypatch):
     """As the reference's loader: batch 4096 on 120 rows -> one full batch per step."""
-    from tabular_polygraph.generators._tabddpm_model import GaussianMultinomialDiffusion
+    from tabular_polygraph.generators.tabddpm.model import GaussianMultinomialDiffusion
 
     sizes = []
     original = GaussianMultinomialDiffusion.mixed_loss

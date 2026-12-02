@@ -340,9 +340,7 @@ def test_tabddpm_recipe_covers_its_libraries_and_model_code(monkeypatch) -> None
     monkeypatch.setattr(
         Path,
         "read_bytes",
-        lambda self: (
-            read_bytes(self) + (b"#" if self.name == "_tabddpm_model.py" else b"")
-        ),
+        lambda self: read_bytes(self) + (b"#" if self.name == "model.py" else b""),
     )
     assert _exp_utils.cohort_recipe("tabddpm", None)["code"] != recipe["code"]
 

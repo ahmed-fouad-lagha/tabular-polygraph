@@ -12,7 +12,7 @@ denoiser of unequal layer widths and random weights, then stores the denoiser
 weights (under the port's parameter names), fixed inputs, the outputs of each
 diffusion function on them, one training loss and one ancestral sample drawn
 under a fixed seed.  ``tests/generators/test_tabddpm_parity.py`` loads the
-weights into ``tabular_polygraph.generators._tabddpm_model`` and checks it
+weights into ``tabular_polygraph.generators.tabddpm.model`` and checks it
 reproduces them.
 """
 

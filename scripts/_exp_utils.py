@@ -186,7 +186,7 @@ def _code_fingerprint(generator: str) -> str:
         Path(inspect.getsourcefile(BaseGenerator)),
     }
     if generator == "tabddpm":
-        files.add(Path(inspect.getsourcefile(cls)).with_name("_tabddpm_model.py"))
+        files.add(Path(inspect.getsourcefile(cls)).with_name("model.py"))
     h = hashlib.sha256()
     for f in sorted(files):
         h.update(f.name.encode())

@@ -145,7 +145,9 @@
   selected fields were forwarded); `fidelity_report(hif_config=...,
   hif_target_frr=...)` and the `--hif-target-frr` CLI option.
 - New `TabDDPMGenerator` (Kotelnikov et al., 2023), available as
-  `--generator tabddpm` with the `tabddpm` extra (torch only).  The model is
+  `--generator tabddpm` with the `tabddpm` extra (torch only).  It is a
+  package: `generator.py` (data handling, training, configuration) and
+  `model.py` (the ported diffusion model).  The model is
   reduced to the configuration TabDDPM uses and runs in process like CTGAN
   and TVAE.  `tests/generators/test_tabddpm_parity.py` checks it against the
   reference implementation, TabSyn's TabDDPM baseline (the authors' code
