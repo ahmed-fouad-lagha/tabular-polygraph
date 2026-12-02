@@ -156,6 +156,8 @@ class Downstream(Metric):
             # Holdout classes never seen in the real training rows cannot be
             # predicted by either model; they are left out of the test set.
             test_known = np.isin(test_keys, le.classes_)
+            if test_known.sum() < 10:
+                return {"error": "Too few test rows with labels seen in the real data"}
             X_test_pre = X_test_pre[test_known]
             y_test_enc = le.transform(test_keys[test_known])
 

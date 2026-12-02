@@ -132,3 +132,17 @@ def test_fidelity_report_passes_holdout_through():
     real, syn, holdout = _toy(400, 5), _toy(400, 6), _toy(200, 7)
     report = fidelity_report(real, syn, target_col="y", real_holdout=holdout)
     assert report["downstream"]["leakage_free"] is True
+
+
+def test_holdout_with_too_few_known_labels_is_an_error():
+    """Regression: rows with labels unseen in the real data were dropped
+    after the size check, so TSTR could be scored on almost nothing."""
+    from tabular_polygraph.fidelity.metrics.downstream import Downstream
+
+    real, syn = _toy(400, 5), _toy(400, 6)
+    holdout = _toy(200, 7)
+    holdout.loc[5:, "y"] = 7  # only 5 rows keep a label the real data shows
+    res = Downstream(target_col="y", real_holdout=holdout).compute(
+        real, syn, ["x", "g", "y"]
+    )
+    assert res == {"error": "Too few test rows with labels seen in the real data"}

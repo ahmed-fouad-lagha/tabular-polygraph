@@ -121,6 +121,9 @@
   so calibration and scoring could aggregate different layers or columns),
   and binned columns keep object dtype when every value is missing (an
   all-missing numeric column crashed the sentinel encoder).
+- Fix: TSTR returns an error when fewer than 10 test rows keep a label seen
+  in the real data; rows with unseen labels were dropped after the size
+  check, so scores could rest on almost no rows.
 - `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
   confidence and held-out confidence, and its matches, violations and
   empirical confidence on any rows (e.g. fresh genuine rows, to check that
