@@ -72,13 +72,14 @@ def run_experiment(
     rows = []
     for seed in seeds:
         print(f"Seed {seed}...")
-        real, syn_clean = heldout.seed_cohort(dataset_id, n_rows, seed)
+        real, holdout, syn_clean = heldout.seed_cohort(dataset_id, n_rows, seed)
         gmm = heldout.fit_gmm(real, seed=seed)
 
-        for strategy_name in heldout.CORRUPTION_STRATEGIES:
+        # Matched F1 is defined for error types only (controls mark valid rows).
+        for strategy_name in heldout.ERROR_TYPES:
             for level in levels:
                 corrupted, labels = heldout.corrupt(
-                    strategy_name, syn_clean, real, level, seed
+                    strategy_name, syn_clean, real, holdout, level, seed
                 )
                 hif_preds, hif_scores = heldout.detect_hif(real, corrupted, seed=seed)
                 gmm_preds, gmm_scores = heldout.detect_gmm(

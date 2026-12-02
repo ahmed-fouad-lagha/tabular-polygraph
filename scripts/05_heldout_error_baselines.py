@@ -1,8 +1,16 @@
 """
-Experiment: Held-Out Error Types & Outlier Baseline Comparison (current API).
+Experiment: planted errors and negative controls vs outlier baselines.
 
-Tests whether HIF detects error types it was NOT designed for, and compares
-against standard outlier detectors (Isolation Forest, LOF).
+For each seed the real sample is split: the generator and every detector (HIF,
+Isolation Forest, LOF, GMM) are fitted on 80%; the other 20% is a holdout of
+real rows none of them saw.  Corruptions are planted into the clean synthetic
+cohort (see ``_corruptions.py``):
+
+* error types (marginal_resampling, conditional_swap, imputation_artifact):
+  detection is scored with F1, precision, recall, ROC-AUC and PR-AUC;
+* negative controls (near_duplicate, real_shifted): marked rows are valid
+  (real_shifted rows are genuine holdout records), so the flag rate on them is
+  reported; it should not exceed the flag rate of genuine data.
 
 Run:
     python scripts/05_heldout_error_baselines.py --dataset census_acs --rows 2000 \
@@ -35,154 +43,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
+from _corruptions import CONTROL_TYPES, ERROR_TYPES
 from _exp_utils import audit_hif, full_cohort, generate
-
-
-def corrupt_random_injection(
-    syn: pd.DataFrame, real: pd.DataFrame, level: float, rng: np.random.Generator
-) -> tuple[pd.DataFrame, np.ndarray]:
-    """Replace random cells with random values from the column's domain."""
-    out = syn.copy()
-    n_rows = len(out)
-    labels = np.zeros(n_rows, dtype=bool)
-    n_corrupt = max(1, int(n_rows * level))
-    row_idx = rng.choice(n_rows, size=n_corrupt, replace=False)
-    labels[row_idx] = True
-    for col in out.columns:
-        pool = real[col].dropna().values
-        if len(pool) == 0:
-            continue
-        replacements = rng.choice(pool, size=n_corrupt, replace=True)
-        out.iloc[row_idx, out.columns.get_loc(col)] = replacements
-    return out, labels
-
-
-def corrupt_row_duplication(
-    syn: pd.DataFrame, level: float, rng: np.random.Generator
-) -> tuple[pd.DataFrame, np.ndarray]:
-    """Duplicate random rows with small Gaussian noise on numerics."""
-    n_corrupt = max(1, int(len(syn) * level))
-    source_idx = rng.choice(len(syn), size=n_corrupt, replace=True)
-    duplicated = syn.iloc[source_idx].copy().reset_index(drop=True)
-    num_cols = [
-        c for c in duplicated.columns if pd.api.types.is_numeric_dtype(duplicated[c])
-    ]
-    for col in num_cols:
-        std = float(syn[col].std())
-        if std > 0:
-            noise = rng.normal(0, std * 0.01, size=n_corrupt)
-            if pd.api.types.is_integer_dtype(duplicated[col]):
-                duplicated[col] = (duplicated[col] + np.round(noise)).astype(
-                    duplicated[col].dtype
-                )
-            else:
-                duplicated[col] = duplicated[col] + noise
-    out = syn.copy()
-    replace_idx = rng.choice(len(out), size=n_corrupt, replace=False)
-    labels = np.zeros(len(out), dtype=bool)
-    labels[replace_idx] = True
-    for i, idx in enumerate(replace_idx):
-        out.iloc[idx] = duplicated.iloc[i]
-    return out, labels
-
-
-def corrupt_feature_dropout(
-    syn: pd.DataFrame, real: pd.DataFrame, level: float, rng: np.random.Generator
-) -> tuple[pd.DataFrame, np.ndarray]:
-    """Set random features to column mode/median, simulating missing data."""
-    out = syn.copy()
-    n_rows = len(out)
-    n_corrupt = max(1, int(n_rows * level))
-    row_idx = rng.choice(n_rows, size=n_corrupt, replace=False)
-    labels = np.zeros(n_rows, dtype=bool)
-    labels[row_idx] = True
-    for idx in row_idx:
-        cols_to_blank = rng.choice(
-            out.columns.tolist(),
-            size=max(1, len(out.columns) // 2),
-            replace=False,
-        )
-        for col in cols_to_blank:
-            if pd.api.types.is_numeric_dtype(out[col]):
-                out.iloc[idx, out.columns.get_loc(col)] = real[col].median()
-            else:
-                out.iloc[idx, out.columns.get_loc(col)] = (
-                    real[col].mode().iloc[0]
-                    if not real[col].mode().empty
-                    else out.iloc[idx][col]
-                )
-    return out, labels
-
-
-def corrupt_covariate_shift(
-    syn: pd.DataFrame, real: pd.DataFrame, level: float, rng: np.random.Generator
-) -> tuple[pd.DataFrame, np.ndarray]:
-    """Replace a fraction of rows with samples from a biased real subset."""
-    out = syn.copy()
-    n_corrupt = max(1, int(len(out) * level))
-    row_idx = rng.choice(len(out), size=n_corrupt, replace=False)
-    labels = np.zeros(len(out), dtype=bool)
-    labels[row_idx] = True
-    num_cols_list = [c for c in real.columns if pd.api.types.is_numeric_dtype(real[c])]
-    if num_cols_list:
-        bias_col = num_cols_list[0]
-        threshold = real[bias_col].quantile(0.75)
-        biased = real[real[bias_col] >= threshold]
-        if len(biased) < n_corrupt:
-            biased = real
-    else:
-        biased = real
-    replacements = biased.sample(
-        n=n_corrupt, replace=True, random_state=int(rng.integers(1000000))
-    )
-    for i, idx in enumerate(row_idx):
-        out.iloc[idx] = replacements.iloc[i]
-    return out, labels
-
-
-def corrupt_semantic_hallucination(
-    syn: pd.DataFrame, real: pd.DataFrame, level: float, rng: np.random.Generator
-) -> tuple[pd.DataFrame, np.ndarray]:
-    """Inject dependency violations that preserve marginals.
-
-    Replaces the second-most-correlated numeric feature of a fraction of rows
-    with a value drawn from real rows in the *opposite* half of the
-    most-correlated feature.
-    """
-    out = syn.copy()
-    n_rows = len(out)
-    n_corrupt = max(1, int(n_rows * level))
-    row_idx = rng.choice(n_rows, size=n_corrupt, replace=False)
-    labels = np.zeros(n_rows, dtype=bool)
-    labels[row_idx] = True
-
-    num_cols = [c for c in out.columns if pd.api.types.is_numeric_dtype(out[c])]
-    if len(num_cols) < 2:
-        return out, labels
-
-    corr_matrix = real[num_cols].corr().abs()
-    np.fill_diagonal(corr_matrix.values, 0)
-    c1, c2 = corr_matrix.stack().idxmax()
-    c1, c2 = str(c1), str(c2)
-    median_c1 = float(real[c1].median())
-
-    pool_low_c2 = real[real[c1] < median_c1][c2].dropna().values
-    pool_high_c2 = real[real[c1] >= median_c1][c2].dropna().values
-    fallback = real[c2].dropna().values
-
-    for idx in row_idx:
-        row_id = out.index[idx]
-        current_c1 = float(out.at[row_id, c1])
-        if current_c1 >= median_c1:
-            pool = pool_low_c2 if len(pool_low_c2) > 0 else fallback
-        else:
-            pool = pool_high_c2 if len(pool_high_c2) > 0 else fallback
-        new_c2 = rng.choice(pool)
-        if pd.api.types.is_integer_dtype(out[c2]):
-            new_c2 = int(np.round(float(new_c2)))
-        out.at[row_id, c2] = new_c2
-
-    return out, labels
 
 
 def _encode_for_outlier_detection(
@@ -281,43 +143,66 @@ def detect_gmm(
     return preds, scores
 
 
-CORRUPTION_STRATEGIES = {
-    "random_injection": corrupt_random_injection,
-    "semantic_hallucination": corrupt_semantic_hallucination,
-    "row_duplication": corrupt_row_duplication,
-    "feature_dropout": corrupt_feature_dropout,
-    "covariate_shift": corrupt_covariate_shift,
-}
+CORRUPTIONS = {**ERROR_TYPES, **CONTROL_TYPES}
+HOLDOUT_FRACTION = 0.2
 
 
 def seed_cohort(
     dataset_id: str, n_rows: int, seed: int
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Real sample and clean Gaussian-copula cohort for one seed."""
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """(real_fit, real_holdout, clean synthetic cohort) for one seed."""
     real = full_cohort(dataset_id, n_rows, seed)
-    syn_clean = generate(real, n_rows, seed, "gaussian_copula")
-    return real, syn_clean[real.columns.intersection(syn_clean.columns).tolist()]
+    order = np.random.default_rng([seed, 1]).permutation(len(real))
+    n_hold = int(round(HOLDOUT_FRACTION * len(real)))
+    holdout = real.iloc[order[:n_hold]].reset_index(drop=True)
+    fit = real.iloc[order[n_hold:]].reset_index(drop=True)
+    syn = generate(fit, len(fit), seed, "gaussian_copula")
+    return fit, holdout, syn[fit.columns.intersection(syn.columns).tolist()]
 
 
 def corrupt(
     strategy: str,
     syn_clean: pd.DataFrame,
-    real: pd.DataFrame,
+    real_fit: pd.DataFrame,
+    real_holdout: pd.DataFrame,
     level: float,
     seed: int,
 ) -> tuple[pd.DataFrame, np.ndarray]:
-    """Corrupted cohort and labels for one (seed, strategy, level) cell.
+    """Corrupted cohort and marked rows for one (seed, strategy, level) cell.
 
     Each cell has its own random stream derived from (seed, strategy, level),
-    so a cell is reproducible whichever other cells are run alongside it.
+    so a cell is reproducible whichever other cells run alongside it.
+    ``real_shifted`` draws from the holdout; the others from the fit rows.
     """
     rng = np.random.default_rng(
-        [seed, list(CORRUPTION_STRATEGIES).index(strategy), round(level * 1000)]
+        [seed, list(CORRUPTIONS).index(strategy), round(level * 1000)]
     )
-    fn = CORRUPTION_STRATEGIES[strategy]
-    if strategy == "row_duplication":
-        return fn(syn_clean, level, rng)
-    return fn(syn_clean, real, level, rng)
+    reference = real_holdout if strategy == "real_shifted" else real_fit
+    return CORRUPTIONS[strategy](syn_clean, reference, level, rng)
+
+
+def _scores(marked: np.ndarray, preds: np.ndarray, scores: np.ndarray, kind: str):
+    out = {
+        "n_flagged": int(preds.sum()),
+        "n_marked": int(marked.sum()),
+        "flag_rate_marked": float(preds[marked].mean()) if marked.any() else np.nan,
+        "flag_rate_unmarked": float(preds[~marked].mean())
+        if (~marked).any()
+        else np.nan,
+    }
+    if kind == "error" and marked.any() and (~marked).any():
+        out.update(
+            f1=f1_score(marked, preds, zero_division=0.0),
+            precision=precision_score(marked, preds, zero_division=0.0),
+            recall=recall_score(marked, preds, zero_division=0.0),
+            roc_auc=float(roc_auc_score(marked, scores)),
+            pr_auc=float(average_precision_score(marked, scores)),
+        )
+    else:
+        out.update(
+            f1=np.nan, precision=np.nan, recall=np.nan, roc_auc=np.nan, pr_auc=np.nan
+        )
+    return out
 
 
 def run_experiment(
@@ -327,89 +212,52 @@ def run_experiment(
     corruption_levels: list[float],
     output_dir: Path,
 ):
-    corruption_strategies = CORRUPTION_STRATEGIES
     all_results = []
     for seed_i in range(n_seeds):
         seed = 42 + seed_i
         print(f"\n{'=' * 60}\nSeed {seed} ({seed_i + 1}/{n_seeds})\n{'=' * 60}")
-        real, syn_clean = seed_cohort(dataset_id, n_rows, seed)
-
-        print("  Fitting GMM density baseline on real data...", flush=True)
+        real, holdout, syn_clean = seed_cohort(dataset_id, n_rows, seed)
         gmm = fit_gmm(real, seed=seed)
 
-        for strategy_name in corruption_strategies:
+        for strategy in CORRUPTIONS:
+            kind = "error" if strategy in ERROR_TYPES else "control"
             for level in corruption_levels:
-                print(
-                    f"  [{strategy_name}] corruption={level:.1f}, seed={seed}...",
-                    end="",
-                    flush=True,
-                )
-                corrupted, true_labels = corrupt(
-                    strategy_name, syn_clean, real, level, seed
+                print(f"  [{strategy}] level={level:.2f}, seed={seed}", flush=True)
+                corrupted, marked = corrupt(
+                    strategy, syn_clean, real, holdout, level, seed
                 )
                 # Detector errors propagate: a failure must not be recorded
                 # as an all-zero prediction (F1 = 0).
-                hif_preds, hif_scores = detect_hif(real, corrupted, seed=seed)
-                if_preds, if_scores = detect_isolation_forest(
-                    real, corrupted, contamination=level
-                )
-                lof_preds, lof_scores = detect_lof(real, corrupted, contamination=level)
-                gmm_preds, gmm_scores = detect_gmm(
-                    gmm, real, corrupted, contamination=level
-                )
-
-                for method_name, preds, scores in [
-                    ("HIF", hif_preds, hif_scores),
-                    ("IsolationForest", if_preds, if_scores),
-                    ("LOF", lof_preds, lof_scores),
-                    ("GMM", gmm_preds, gmm_scores),
-                ]:
-                    if true_labels.sum() == 0:
-                        f1 = prec = rec = roc_auc = pr_auc = 0.0
-                    else:
-                        f1 = f1_score(true_labels, preds, zero_division=0.0)
-                        prec = precision_score(true_labels, preds, zero_division=0.0)
-                        rec = recall_score(true_labels, preds, zero_division=0.0)
-                        roc_auc = (
-                            float(roc_auc_score(true_labels, scores))
-                            if len(np.unique(true_labels)) > 1
-                            else np.nan
-                        )
-                        pr_auc = (
-                            float(average_precision_score(true_labels, scores))
-                            if len(np.unique(true_labels)) > 1
-                            else np.nan
-                        )
+                detections = {
+                    "HIF": detect_hif(real, corrupted, seed=seed),
+                    "IsolationForest": detect_isolation_forest(
+                        real, corrupted, contamination=level
+                    ),
+                    "LOF": detect_lof(real, corrupted, contamination=level),
+                    "GMM": detect_gmm(gmm, real, corrupted, contamination=level),
+                }
+                for method, (preds, scores) in detections.items():
                     all_results.append(
                         {
                             "seed": seed,
-                            "error_type": strategy_name,
+                            "kind": kind,
+                            "error_type": strategy,
                             "corruption_level": level,
-                            "method": method_name,
-                            "f1": f1,
-                            "precision": prec,
-                            "recall": rec,
-                            "roc_auc": roc_auc,
-                            "pr_auc": pr_auc,
-                            "n_flagged": int(preds.sum()),
-                            "n_true_errors": int(true_labels.sum()),
-                            # BIC-selected component count of the shared
-                            # per-seed GMM fit; NaN for non-GMM methods.
+                            "method": method,
+                            **_scores(marked, np.asarray(preds), scores, kind),
+                            # BIC-selected component count of the per-seed GMM.
                             "gmm_n_components": (
-                                int(gmm.n_components)
-                                if method_name == "GMM"
-                                else np.nan
+                                int(gmm.n_components) if method == "GMM" else np.nan
                             ),
                         }
                     )
-                print(" Done.")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(all_results)
     df.to_csv(output_dir / "heldout_errors_raw.csv", index=False)
 
     summary = (
-        df.groupby(["error_type", "corruption_level", "method"])
+        df.groupby(["kind", "error_type", "corruption_level", "method"])
         .agg(
             f1_mean=("f1", "mean"),
             f1_sem=("f1", sem),
@@ -417,6 +265,8 @@ def run_experiment(
             recall_mean=("recall", "mean"),
             roc_auc_mean=("roc_auc", "mean"),
             pr_auc_mean=("pr_auc", "mean"),
+            flag_rate_marked_mean=("flag_rate_marked", "mean"),
+            flag_rate_unmarked_mean=("flag_rate_unmarked", "mean"),
             gmm_n_components_mean=("gmm_n_components", "mean"),
         )
         .round(3)
@@ -424,34 +274,32 @@ def run_experiment(
     )
     summary.to_csv(output_dir / "heldout_errors_summary.csv", index=False)
 
-    print("\n\n" + "=" * 80)
-    print("Held-Out Error Detection (F1 / ROC-AUC / PR-AUC)")
-    print("=" * 80)
+    methods = ["HIF", "IsolationForest", "LOF", "GMM"]
     for level in corruption_levels:
-        print(f"\n### Corruption Level = {level}")
-        print(
-            "| Error Type | HIF F1 (ROC-AUC / PR-AUC) | IF F1 (ROC / PR) | "
-            "LOF F1 (ROC / PR) | GMM F1 (ROC / PR) |"
-        )
-        print("|---|---|---|---|---|")
         sub = summary[summary["corruption_level"] == level]
-        for etype in corruption_strategies:
-            row_data = sub[sub["error_type"] == etype]
-
-            def get_str(m_name: str, r_df: pd.DataFrame) -> str:
-                d = r_df[r_df["method"] == m_name]
-                if d.empty:
-                    return "—"
-                return (
-                    f"{d['f1_mean'].values[0]:.3f} "
-                    f"({d['roc_auc_mean'].values[0]:.3f} / {d['pr_auc_mean'].values[0]:.3f})"
+        print(f"\n### Level {level}: errors, F1 (ROC-AUC / PR-AUC)")
+        print("| Error type | " + " | ".join(methods) + " |")
+        for etype in ERROR_TYPES:
+            cells = []
+            for m in methods:
+                d = sub[(sub["error_type"] == etype) & (sub["method"] == m)]
+                cells.append(
+                    f"{d['f1_mean'].iloc[0]:.3f} ({d['roc_auc_mean'].iloc[0]:.3f} / "
+                    f"{d['pr_auc_mean'].iloc[0]:.3f})"
+                    if len(d)
+                    else "-"
                 )
-
-            print(
-                f"| {etype} | {get_str('HIF', row_data)} | "
-                f"{get_str('IsolationForest', row_data)} | {get_str('LOF', row_data)} | "
-                f"{get_str('GMM', row_data)} |"
-            )
+            print(f"| {etype} | " + " | ".join(cells) + " |")
+        print(f"\n### Level {level}: negative controls, flag rate on valid rows")
+        print("| Control | " + " | ".join(methods) + " |")
+        for ctype in CONTROL_TYPES:
+            cells = []
+            for m in methods:
+                d = sub[(sub["error_type"] == ctype) & (sub["method"] == m)]
+                cells.append(
+                    f"{d['flag_rate_marked_mean'].iloc[0]:.3f}" if len(d) else "-"
+                )
+            print(f"| {ctype} | " + " | ".join(cells) + " |")
 
     print(f"\nResults saved to {output_dir}")
 
