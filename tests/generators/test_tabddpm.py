@@ -32,7 +32,7 @@ def fake_runner(monkeypatch, tmp_path):
         calls.append(args)
         if args[0] == "fit":
             Path(args[2]).write_bytes(b"model")
-            return '{"fit_seconds": 0.1}\n'
+            return '{"fit_seconds": 0.1, "categorical": ["cat"]}\n'
         n = int(args[args.index("--n") + 1])
         train = pd.read_parquet(self._workdir / "train.parquet")
         sample = train.sample(n, replace=True, random_state=0)
@@ -83,6 +83,35 @@ def test_runner_failure_surfaces_stderr(tmp_path):
     gen = TabDDPMGenerator(python=failing)
     with pytest.raises(RuntimeError, match="boom"):
         gen.fit(_data())
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(
+    not os.environ.get(TABDDPM_PYTHON_ENV)
+    or not Path(os.environ[TABDDPM_PYTHON_ENV]).exists(),
+    reason="TabDDPM environment not configured",
+)
+def test_real_runner_models_high_cardinality_categoricals_as_categorical():
+    """synthcity alone would diffuse a 15-level categorical column as a
+    continuous code; the runner must declare it categorical."""
+    import numpy as np
+
+    rng = np.random.default_rng(0)
+    levels = [f"L{i:02d}" for i in range(15)]
+    real = pd.DataFrame(
+        {
+            "region": rng.choice(levels, 300),
+            "small": rng.choice(["a", "b"], 300),
+            "income": rng.normal(50, 10, 300),
+        }
+    )
+    gen = TabDDPMGenerator(epochs=2, batch_size=64)
+    gen.fit(real)
+    assert set(gen.fit_info["categorical"]) == {"region", "small"}
+    assert sorted(gen.fit_info["category_sizes"]) == [2, 15]
+    assert gen.fit_info["n_numerical"] == 1
+    syn = gen.generate(200, seed=1)
+    assert set(syn["region"]) <= set(levels)
 
 
 @pytest.mark.slow
