@@ -66,7 +66,7 @@ DATASET_IDENTITIES = {
     },
 }
 
-GENERATORS = ["gaussian", "vine", "ctgan", "tvae"]
+GENERATORS = ["gaussian", "vine", "ctgan", "tvae", "tabddpm"]
 
 
 def summarize(df: pd.DataFrame) -> pd.DataFrame:

@@ -1,14 +1,15 @@
 """
-Experiment: Full Benchmark — HIF vs Standard Metrics Across Datasets & Generators
-(ported to current API).
+Experiment: cross-architecture benchmark of HIF against standard metrics.
 
-Runs N datasets × M generators × S seeds, computing KS, alpha-precision /
-beta-recall (coverage), JCD, moment-matching, and HIF metrics plus downstream
-utility (full vs HIF-filtered).
+Runs datasets x generators x seeds.  Each cell scores the synthetic cohort
+with the cohort-level fidelity metrics (KS and TV complements, association
+similarity, moment matching, alpha-precision / beta-recall) and HIF, and,
+where the dataset has a utility target, downstream F1 of the full and the
+HIF-filtered cohort on a held-out real test split (``benchmark_cohort``).
 
 Run:
-    python scripts/03_cross_architecture_benchmark.py --rows 2000 --seeds 3 \
-      --generators gaussian,vine
+    python scripts/03_cross_architecture_benchmark.py --rows 2000 --seeds 5 \
+      --generators gaussian,vine,ctgan,tvae,tabddpm
 """
 
 from __future__ import annotations
@@ -246,7 +247,7 @@ def run_benchmark(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Full benchmark")
     parser.add_argument("--rows", type=int, default=2000)
-    parser.add_argument("--seeds", type=int, default=3)
+    parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument(
         "--generators",
         default="gaussian,vine",
