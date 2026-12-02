@@ -51,6 +51,19 @@ def fit_binning(
     return edges
 
 
+def _discrete_label(value) -> str:
+    """Label of a discrete numeric value, independent of its dtype.
+
+    ``3``, ``np.int64(3)`` and ``3.0`` all map to ``bin_3`` (a float copy of an
+    integer column must not create unseen categories); non-integral values
+    keep their decimal form.
+    """
+    if isinstance(value, (bool, np.bool_)):
+        return f"bin_{bool(value)}"
+    as_float = float(value)
+    return f"bin_{int(as_float)}" if as_float.is_integer() else f"bin_{as_float}"
+
+
 def apply_binning(
     df: pd.DataFrame,
     columns: list[str],
@@ -69,7 +82,7 @@ def apply_binning(
         if bin_edges is None:
             if pd.api.types.is_numeric_dtype(df[col]):
                 df_binned[col] = df[col].apply(
-                    lambda v: f"bin_{v}" if pd.notna(v) else v
+                    lambda v: _discrete_label(v) if pd.notna(v) else v
                 )
             else:
                 df_binned[col] = df[col].apply(lambda v: v if pd.isna(v) else str(v))

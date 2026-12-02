@@ -63,3 +63,32 @@ def test_binning_labels_depend_only_on_fitted_edges():
     constant_subset = apply_binning(real.iloc[:100], ["code"], edges)
     assert set(full["code"]) == {"bin_5", "bin_7"}
     assert set(constant_subset["code"]) == {"bin_5"}
+
+
+def test_discrete_labels_do_not_depend_on_dtype():
+    real = pd.DataFrame({"q": [1, 2, 3, 2, 1]})
+    edges = fit_binning(real, ["q"])
+    as_int = apply_binning(real, ["q"], edges)["q"]
+    as_float = apply_binning(real.astype(float), ["q"], edges)["q"]
+    assert (
+        as_int.tolist()
+        == as_float.tolist()
+        == ["bin_1", "bin_2", "bin_3", "bin_2", "bin_1"]
+    )
+    half = apply_binning(pd.DataFrame({"q": [1.5]}), ["q"], edges)["q"]
+    assert half.tolist() == ["bin_1.5"]
+
+
+def test_float_copy_of_integer_column_is_not_flagged():
+    import numpy as np
+
+    from tabular_polygraph.fidelity.hif import hif_score
+
+    rng = np.random.default_rng(0)
+    n = 1000
+    g = rng.choice(["a", "b"], n)
+    real = pd.DataFrame({"g": g, "qty": np.where(g == "a", 1, rng.integers(2, 6, n))})
+    as_float = real.astype({"qty": float})
+    same = hif_score(real.iloc[:700], real.iloc[700:], random_state=0)
+    cast = hif_score(real.iloc[:700], as_float.iloc[700:], random_state=0)
+    assert np.array_equal(same["row_flags"], cast["row_flags"])
