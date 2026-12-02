@@ -11,6 +11,7 @@ from .frac import FRaCDetector
 from .rules import RULE_SETS, LongRulesDetector
 
 __all__ = [
+    "comparators",
     "ALSODetector",
     "CalibratedDetector",
     "DataSuiteDetector",
@@ -24,3 +25,17 @@ __all__ = [
     "TabularEncoder",
     "is_categorical",
 ]
+
+
+def comparators(dataset: str, seed: int) -> dict[str, Detector]:
+    """The baselines every detection experiment compares HIF with."""
+    return {
+        "IsolationForest": IsolationForestDetector(seed=seed),
+        "LOF": LOFDetector(),
+        "GMM": GMMDetector(seed=seed),
+        "FRaC": FRaCDetector(seed=seed),
+        "ALSO": ALSODetector(seed=seed),
+        "Data-SUITE (uncertainty)": DataSuiteDetector("uncertainty", seed=seed),
+        "Data-SUITE (inconsistency)": DataSuiteDetector("inconsistency", seed=seed),
+        "Long et al. rules": LongRulesDetector.for_dataset(dataset),
+    }

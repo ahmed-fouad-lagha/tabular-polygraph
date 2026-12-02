@@ -56,11 +56,14 @@ class Identity:
     def columns(self) -> tuple[str, ...]:
         return (self.target, *self.sources)
 
-    def violated(self, rows: pd.DataFrame) -> np.ndarray:
+    def relative_error(self, rows: pd.DataFrame) -> np.ndarray:
+        """|target - formula| / max(|target|, 1e-8) per row."""
         actual = rows[self.target].to_numpy(float)
         expected = np.asarray(self.formula(rows), dtype=float)
-        scale = np.maximum(np.abs(actual), 1e-8)
-        return ~(np.abs(actual - expected) <= RELATIVE_TOLERANCE * scale)
+        return np.abs(actual - expected) / np.maximum(np.abs(actual), 1e-8)
+
+    def violated(self, rows: pd.DataFrame) -> np.ndarray:
+        return ~(self.relative_error(rows) <= RELATIVE_TOLERANCE)
 
 
 @dataclass(frozen=True)

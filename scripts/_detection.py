@@ -19,8 +19,11 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
+from _baselines import CalibratedDetector, comparators
 from _corruptions import CONTROL_TYPES, ERROR_TYPES
+from tabular_polygraph.fidelity.hif.auditor import HIFAuditor
 from tabular_polygraph.fidelity.hif.calibration import flags_at_frr
+from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
 
 TARGET_FRR = 0.05
 SPLIT = (0.6, 0.2, 0.2)  # model, calibration, evaluation
@@ -30,6 +33,7 @@ __all__ = [
     "CONTROL_TYPES",
     "CORRUPTIONS",
     "ERROR_TYPES",
+    "Methods",
     "SPLIT",
     "TARGET_FRR",
     "attribution_metrics",
@@ -137,3 +141,36 @@ def corrupt(
     )
     source = pool if strategy == "real_shifted" else reference
     return CORRUPTIONS[strategy](rows, source, level, rng)
+
+
+class Methods:
+    """HIF and the baselines, fitted once per seed on the shared split."""
+
+    def __init__(
+        self, dataset: str, model: pd.DataFrame, cal: pd.DataFrame, seed: int
+    ) -> None:
+        self.hif = HIFAuditor(
+            build_hif_config(random_state=seed, target_frr=TARGET_FRR)
+        ).fit(model, calibration_data=cal)
+        self.detectors = {
+            name: CalibratedDetector(det).fit(model, cal)
+            for name, det in comparators(dataset, seed).items()
+        }
+
+    def names(self) -> list[str]:
+        return ["HIF", *self.detectors]
+
+    def run(self, rows: pd.DataFrame) -> dict[str, dict]:
+        """flags, scores (higher = more anomalous) and blamed column per row."""
+        out = {}
+        out["HIF"] = hif_outputs(self.hif.score(rows))
+        for name, det in self.detectors.items():
+            attribution = det.detector.attribute(rows)
+            out[name] = {
+                "flags": det.flags(rows, TARGET_FRR),
+                "scores": det.detector.score(rows),
+                "blamed": None
+                if attribution is None
+                else attribution.idxmax(axis=1).to_numpy(dtype=object),
+            }
+        return out

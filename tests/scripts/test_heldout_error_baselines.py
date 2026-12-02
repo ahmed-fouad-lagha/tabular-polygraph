@@ -37,16 +37,19 @@ def test_seed_run_shares_the_calibration_rows_and_reports_everything(monkeypatch
         "generate",
         lambda train, n, seed, gen: train.sample(n, replace=True, random_state=0),
     )
+    import _detection
+    from _baselines import CalibratedDetector, LOFDetector, LongRulesDetector
+
     calibrated = []
-    original_fit = mod.CalibratedDetector.fit
+    original_fit = CalibratedDetector.fit
 
     def spy(self, model, cal):
         calibrated.append(len(cal))
         return original_fit(self, model, cal)
 
-    monkeypatch.setattr(mod.CalibratedDetector, "fit", spy)
-    cheap = {"LOF": mod.LOFDetector(), "Rules": mod.LongRulesDetector()}
-    monkeypatch.setattr(mod, "baselines", lambda dataset, seed: cheap)
+    monkeypatch.setattr(CalibratedDetector, "fit", spy)
+    cheap = {"LOF": LOFDetector(), "Rules": LongRulesDetector()}
+    monkeypatch.setattr(_detection, "comparators", lambda dataset, seed: cheap)
 
     results, genuine = mod.run_seed("toy", 400, 42, [0.2])
     raw = pd.DataFrame(results)
