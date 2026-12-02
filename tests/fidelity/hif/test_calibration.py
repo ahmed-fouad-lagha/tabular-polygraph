@@ -111,3 +111,21 @@ def test_vote_is_strict_majority_rejection(k):
 def test_vote_reaches_target_rate():
     # The old fixed-cut vote rejected ~0.7% of genuine rows for a 5% target.
     assert 0.04 <= _fresh_frr(400, "vote", reps=1500) <= 0.054
+
+
+def test_weakest_layer_breaks_ties_by_exceedance():
+    from tabular_polygraph.fidelity.hif.calibration import weakest_layer
+
+    p = np.array([[0.01, 0.01, 0.5], [0.01, 0.2, 0.01]])  # layers x rows
+    z = np.array([[3.0, 9.0, 1.0], [7.0, 1.0, 2.0]])
+    # row 0: tie -> layer 1 (larger exceedance); row 1: layer 0 has smaller p
+    # even though layer 1 exceeds less; row 2: layer 1 smaller p.
+    assert weakest_layer(p, z).tolist() == [1, 0, 1]
+
+
+def test_robust_exceedance_handles_mostly_zero_layer():
+    from tabular_polygraph.fidelity.hif.calibration import robust_exceedance
+
+    cal = np.r_[np.zeros(95), np.full(5, 3.0)]  # IQR = 0
+    out = robust_exceedance(cal, np.array([0.0, 3.0]))
+    assert out[0] == 0.0 and out[1] > 0 and np.isfinite(out).all()

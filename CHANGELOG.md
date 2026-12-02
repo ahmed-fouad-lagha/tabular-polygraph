@@ -25,7 +25,9 @@
   calibrated like the others; previously a fixed cut rejecting ~0.7% for a 5%
   target);
   ablation modes `lse_rules` and `nic_rules` added.
-- Each flagged row is attributed to a layer and a column.
+- Each flagged row is attributed to a layer and a column: the layer with the
+  smallest p-value, ties broken by how far the row lies beyond that layer's
+  calibration scores in robust (median/IQR) units.
 - One-hot features have positional names, so a column whose name prefixes
   another (`age` / `age_group`) can no longer leak a hub's own column into its
   sentinel; label-based names could also collide.
