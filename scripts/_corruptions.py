@@ -1,9 +1,13 @@
 """Corruptions planted into synthetic cohorts (scripts 02 and 05).
 
 Every function has the signature ``fn(syn, reference, level, rng)`` and returns
-``(corrupted, marked)``: a copy of ``syn`` in which ``round(level * len(syn))``
-rows were changed, and a boolean mask of those rows.  ``level = 0`` changes
-nothing.  ``reference`` is the real data the values are drawn from.
+``(corrupted, changed)``: a copy of ``syn`` in which ``round(level * len(syn))``
+rows were selected for change, and a boolean frame (rows x columns) of the
+cells whose value actually differs from ``syn``.  A row counts as corrupted
+when any of its cells changed (``changed.any(axis=1)``): a selected row that
+happened to draw its own values back is not.  ``changed`` also tells which
+columns a corruption touched, for evaluating attribution.  ``level = 0``
+changes nothing.  ``reference`` is the real data the values are drawn from.
 
 Error types (marked rows are wrong; detection is scored with F1/AUC):
 
@@ -37,7 +41,7 @@ import pandas as pd
 
 Corruption = Callable[
     [pd.DataFrame, pd.DataFrame, float, np.random.Generator],
-    tuple[pd.DataFrame, np.ndarray],
+    tuple[pd.DataFrame, pd.DataFrame],
 ]
 
 
@@ -50,10 +54,10 @@ def _pick_rows(
     return rng.choice(n_rows, size=n, replace=False) if n > 0 else np.empty(0, int)
 
 
-def _mask(n_rows: int, rows: np.ndarray) -> np.ndarray:
-    marked = np.zeros(n_rows, dtype=bool)
-    marked[rows] = True
-    return marked
+def changed_cells(original: pd.DataFrame, corrupted: pd.DataFrame) -> pd.DataFrame:
+    """Cells whose value differs (missing equals missing)."""
+    same = (original == corrupted) | (original.isna() & corrupted.isna())
+    return ~same
 
 
 def _numeric(df: pd.DataFrame) -> list[str]:
@@ -72,7 +76,7 @@ def marginal_resampling(syn, reference, level, rng):
         pool = reference[col].dropna().to_numpy()
         if len(rows) and len(pool):
             out.iloc[rows, out.columns.get_loc(col)] = rng.choice(pool, size=len(rows))
-    return out, _mask(len(out), rows)
+    return out, changed_cells(syn, out)
 
 
 def conditional_swap(syn, reference, level, rng):
@@ -80,7 +84,7 @@ def conditional_swap(syn, reference, level, rng):
     rows = _pick_rows(len(out), level, rng)
     num_cols = _numeric(out)
     if len(num_cols) < 2 or not len(rows):
-        return out, _mask(len(out), rows)
+        return out, changed_cells(syn, out)
     corr = reference[num_cols].corr().abs()
     np.fill_diagonal(corr.values, 0)
     c1, c2 = (str(c) for c in corr.stack().idxmax())
@@ -94,7 +98,7 @@ def conditional_swap(syn, reference, level, rng):
         pool = low if float(out.at[row_id, c1]) >= median_c1 else high
         value = rng.choice(pool if len(pool) else fallback)
         out.at[row_id, c2] = int(np.round(float(value))) if is_int else value
-    return out, _mask(len(out), rows)
+    return out, changed_cells(syn, out)
 
 
 def _fill_value(col: pd.Series):
@@ -115,7 +119,7 @@ def imputation_artifact(syn, reference, level, rng):
         for col in rng.choice(columns, size=max(1, len(columns) // 2), replace=False):
             if col in fill:
                 out.iloc[idx, out.columns.get_loc(col)] = fill[col]
-    return out, _mask(len(out), rows)
+    return out, changed_cells(syn, out)
 
 
 def near_duplicate(syn, reference, level, rng):
@@ -133,7 +137,7 @@ def near_duplicate(syn, reference, level, rng):
                 copies[col] = copies[col] + noise
     for i, idx in enumerate(rows):
         out.iloc[idx] = copies.iloc[i]
-    return out, _mask(len(out), rows)
+    return out, changed_cells(syn, out)
 
 
 def real_shifted(syn, reference, level, rng):
@@ -147,7 +151,7 @@ def real_shifted(syn, reference, level, rng):
     picked = pool.iloc[rng.choice(len(pool), size=len(rows), replace=False)]
     for i, idx in enumerate(rows):
         out.iloc[idx] = picked.iloc[i][out.columns]
-    return out, _mask(len(out), rows)
+    return out, changed_cells(syn, out)
 
 
 ERROR_TYPES: dict[str, Corruption] = {
