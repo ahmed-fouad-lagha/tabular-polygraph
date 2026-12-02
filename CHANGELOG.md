@@ -233,6 +233,13 @@
   unfiltered cohort, both with paired intervals and p-values, and reports a
   model trained on the real training rows as the reference.  Checkpoints
   without these fields are rejected instead of upgraded in place.
+- The identity check (script 09) reports, for HIF and every baseline at the
+  same false-rejection rate, how many identity-violating synthetic rows each
+  flags (recall), the flag rate on satisfying rows, precision, ROC-AUC and
+  the correlation with the size of the violation, plus the HIF layer behind
+  each caught violation.  Whole rows are audited (previously only the
+  identity columns), and the identities are those of the rule-check
+  baseline (one definition instead of two).
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
