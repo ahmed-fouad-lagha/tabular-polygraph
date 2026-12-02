@@ -86,6 +86,12 @@
   category codes such as `"06"` read back from CSV as `6`/`6.0` no longer
   produce a TV complement of 0 (Census ACS `state`), and numeric columns read
   as text are parsed, with a warning for unparsable values.
+- Downstream (TSTR) matches class labels by value for numeric targets (a
+  float-typed synthetic target `0.0` matched no real label `0` and the
+  evaluation failed), and accepts a real holdout (`Downstream(real_holdout=...)`,
+  `fidelity_report(real_holdout=...)`, CLI `--real-holdout`).  Without one it
+  tests on a split of the real data the generator may have seen, and reports
+  `leakage_free: False`.
 - The privacy module (`privacy_audit`, `--privacy`) is removed.  Checked against
   Anonymeter and a true holdout, its membership-inference, singling-out and
   linkability scores rated a generator that copies its training data as low

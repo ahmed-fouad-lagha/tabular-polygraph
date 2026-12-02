@@ -91,6 +91,11 @@ class ConsoleFormatter:
                     f"    Metric  : {ds.get('metric')} | TSTR {ds.get('tstr_score')} | TRR {ds.get('trr_score')}"
                 )
                 lines.append(f"    Ratio   : {ds.get('ratio')}")
+                if not ds.get("leakage_free"):
+                    lines.append(
+                        "    Note    : tested on real rows the generator may have "
+                        "seen; pass a real holdout for a leakage-free estimate"
+                    )
 
         lg = report.get("logical", {})
         lines.append("")

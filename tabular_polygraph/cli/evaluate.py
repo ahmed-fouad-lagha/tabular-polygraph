@@ -33,6 +33,17 @@ def cmd_evaluate(args):
 
     real, syn = _apply_eval_drop_cols(real, syn, getattr(args, "drop_cols", None))
 
+    holdout = None
+    holdout_path = getattr(args, "real_holdout", None)
+    if holdout_path:
+        from tabular_polygraph.io import read
+
+        if not Path(holdout_path).exists():
+            err(f"File not found: {holdout_path}")
+            sys.exit(1)
+        info(f"Loading holdout:   {holdout_path}")
+        holdout = read(holdout_path)
+
     info(f"Rows — real: {len(real):,}  synthetic: {len(syn):,}")
 
     dataset_type = getattr(args, "type", "cross_sectional") or "cross_sectional"
@@ -57,6 +68,7 @@ def cmd_evaluate(args):
         hif_depth=getattr(args, "hif_depth", 12),
         random_state=args.seed,
         verbose=getattr(args, "verbose", False),
+        real_holdout=holdout,
         **rule_params,
         **hif_options,
     )

@@ -21,13 +21,34 @@ from tabular_polygraph._utils import categorical_columns, numeric_columns
 from . import register
 
 
+def _label_keys(y: pd.Series, numeric: bool) -> pd.Series:
+    """Comparable class labels: by value for a numeric real target (so 0 and
+    0.0 match), by text otherwise."""
+    return pd.to_numeric(y, errors="coerce") if numeric else y.astype(str)
+
+
 @register
 class Downstream(Metric):
+    """Train-on-synthetic, test-on-real (TSTR) against a real baseline (TRR).
+
+    With ``real_holdout`` (real rows the generator never saw) both models are
+    tested on it and the real baseline trains on all of ``real``: a
+    leakage-free estimate.  Without it, ``real`` is split internally; the test
+    rows may then have been seen by the generator, which the result reports as
+    ``leakage_free: False``.
+    """
+
     name = "downstream"
 
-    def __init__(self, target_col: str | None = None, random_state: int = 42):
+    def __init__(
+        self,
+        target_col: str | None = None,
+        random_state: int = 42,
+        real_holdout: pd.DataFrame | None = None,
+    ):
         self._target_col = target_col
         self._random_state = random_state
+        self._real_holdout = real_holdout
 
     def required_column_types(self) -> set[str]:
         return {"all"}
@@ -53,6 +74,7 @@ class Downstream(Metric):
 
         y_real = real[self._target_col]
         X_real = real[feature_cols]
+        target_numeric = pd.api.types.is_numeric_dtype(y_real)
         n_unique = y_real.nunique()
         if n_unique <= DEFAULT_DOWNSTREAM_CLASS_THRESHOLD:
             task = "class"
@@ -102,10 +124,24 @@ class Downstream(Metric):
             return {"error": "No valid features for TSTR"}
 
         preprocessor = ColumnTransformer(transformers)
-        test_frac = DEFAULT_DOWNSTREAM_TEST_FRAC
-        X_real_tr, X_test, y_real_tr, y_test = train_test_split(
-            X_real, y_real, test_size=test_frac, random_state=self._random_state
-        )
+        leakage_free = self._real_holdout is not None
+        if self._real_holdout is not None:
+            holdout = (
+                self._real_holdout[[self._target_col] + feature_cols]
+                .dropna()
+                .reset_index(drop=True)
+            )
+            if len(holdout) < 10:
+                return {"error": "Too few holdout rows for TSTR evaluation"}
+            X_real_tr, y_real_tr = X_real, y_real
+            X_test, y_test = holdout[feature_cols], holdout[self._target_col]
+        else:
+            X_real_tr, X_test, y_real_tr, y_test = train_test_split(
+                X_real,
+                y_real,
+                test_size=DEFAULT_DOWNSTREAM_TEST_FRAC,
+                random_state=self._random_state,
+            )
 
         # Fit preprocessor on training split only to avoid leakage from test split
         preprocessor.fit(X_real_tr)
@@ -114,17 +150,22 @@ class Downstream(Metric):
         X_test_pre = preprocessor.transform(X_test)
 
         if task == "class":
-            le = LabelEncoder().fit(y_real.astype(str))
-            y_real_enc = le.transform(y_real_tr.astype(str))
-            y_test_enc = le.transform(y_test.astype(str))
+            le = LabelEncoder().fit(_label_keys(y_real, target_numeric))
+            y_real_enc = le.transform(_label_keys(y_real_tr, target_numeric))
+            test_keys = _label_keys(y_test, target_numeric)
+            # Holdout classes never seen in the real training rows cannot be
+            # predicted by either model; they are left out of the test set.
+            test_known = np.isin(test_keys, le.classes_)
+            X_test_pre = X_test_pre[test_known]
+            y_test_enc = le.transform(test_keys[test_known])
 
-            y_syn_str = y_syn.astype(str)
-            known_mask = np.isin(y_syn_str, le.classes_)
+            syn_keys = _label_keys(y_syn, target_numeric)
+            known_mask = np.isin(syn_keys, le.classes_)
             if known_mask.sum() < 10:
                 return {
                     "error": "Too few valid synthetic samples after label alignment"
                 }
-            y_syn_enc = le.transform(y_syn_str[known_mask])
+            y_syn_enc = le.transform(syn_keys[known_mask])
 
             rf_tstr = RandomForestClassifier(
                 n_estimators=DEFAULT_DOWNSTREAM_N_ESTIMATORS,
@@ -176,4 +217,5 @@ class Downstream(Metric):
             "tstr_score": round(tstr, 4),
             "trr_score": round(trr, 4),
             "ratio": ratio,
+            "leakage_free": leakage_free,
         }
