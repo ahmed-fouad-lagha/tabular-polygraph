@@ -43,14 +43,26 @@ GENERATORS = {
     "tabddpm": TabDDPMGenerator,
 }
 # Neural generators take an ``epochs`` budget (for TabDDPM: synthcity n_iter).
-# Benchmark datasets with their downstream target and task.
-BENCHMARKS: list[tuple[str, str, str]] = [
-    ("adult", "income", "classification"),
-    ("credit", "default_payment", "classification"),
-    ("census_acs", "household_income", "classification"),
-    ("online_purchases", "item_total", "regression"),
-    ("supermarket_sales", "total", "regression"),
-]
+# Benchmark datasets (all are audited).
+BENCHMARK_DATASETS: tuple[str, ...] = (
+    "adult",
+    "credit",
+    "census_acs",
+    "online_purchases",
+    "supermarket_sales",
+)
+# Downstream-utility targets.  Only datasets with a genuine prediction target:
+# in Online Purchases and Supermarket Sales every learnable target is an
+# arithmetic identity of other columns (e.g. item_total = item_subtotal +
+# item_tax), so a model trained on real data reaches macro-F1 = 1.0 and the
+# non-identity targets are at chance.  Those two datasets are used for the
+# identity-verification experiments instead (scripts 09, 17).
+UTILITY_TARGETS: dict[str, tuple[str, str]] = {
+    "adult": ("income", "classification"),
+    "credit": ("default_payment", "classification"),
+    "census_acs": ("household_income", "classification"),
+}
+IDENTITY_DATASETS: tuple[str, ...] = ("online_purchases", "supermarket_sales")
 NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
 # Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.
 # TabDDPM: synthcity's quantile encoder and batch size, with the denoising MLP

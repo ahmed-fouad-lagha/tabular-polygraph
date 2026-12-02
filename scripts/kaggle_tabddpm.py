@@ -40,9 +40,10 @@ sys.path.insert(0, str(ROOT))
 
 # ruff: noqa: E402
 from _exp_utils import (
-    BENCHMARKS,
+    BENCHMARK_DATASETS,
     GENERATOR_SETTINGS,
     SYNTH_CACHE_DIR,
+    UTILITY_TARGETS,
     _atomic_write,
     cohort_cache_path,
     full_cohort,
@@ -92,12 +93,20 @@ def _username() -> str:
     raise SystemExit("Could not determine the Kaggle username (kaggle config view)")
 
 
-def _training_frame(protocol: str, dataset: str, target: str, rows: int, seed: int):
+def _training_frame(protocol: str, dataset: str, rows: int, seed: int):
     if protocol == "full":
         real = full_cohort(dataset, rows, seed)
         return real, len(real)
+    target, _ = UTILITY_TARGETS[dataset]
     train, _, n_synthetic = utility_cohort(dataset, target, rows, seed)
     return train, n_synthetic
+
+
+def _protocol_datasets(protocol: str) -> tuple[str, ...]:
+    """All benchmarks are audited; utility splits only where there is a target."""
+    if protocol == "full":
+        return BENCHMARK_DATASETS
+    return tuple(UTILITY_TARGETS)
 
 
 def _new_bundle(bundle: Path) -> Path:
@@ -139,11 +148,11 @@ def prepare(args: argparse.Namespace) -> None:
 
     jobs, train_frames = [], {}
     for protocol in args.protocols:
-        for dataset, target, _ in BENCHMARKS:
+        for dataset in _protocol_datasets(protocol):
             if datasets and dataset not in datasets:
                 continue
             for seed in range(42, 42 + args.seeds):
-                train, n = _training_frame(protocol, dataset, target, args.rows, seed)
+                train, n = _training_frame(protocol, dataset, args.rows, seed)
                 cache_path = cohort_cache_path(train, n, seed, "tabddpm")
                 job_id = cache_path.stem
                 if cache_path.exists() or job_id in train_frames:

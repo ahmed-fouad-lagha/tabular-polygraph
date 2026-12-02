@@ -121,6 +121,12 @@
   (the original conditions on the class label).
 
 ### Experiments
+- Downstream utility is evaluated only on datasets with a genuine target
+  (Adult, Credit, Census ACS; `UTILITY_TARGETS`).  In Online Purchases and
+  Supermarket Sales every learnable target is an arithmetic identity of other
+  columns (real-data macro-F1 = 1.0) and every other target is at chance, so
+  utility there measures identity reproduction; both datasets remain in the
+  audits and the identity-verification experiments (`IDENTITY_DATASETS`).
 - CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).
 - Generated cohorts and training-loss traces are cached on disk.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
