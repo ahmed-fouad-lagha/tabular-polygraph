@@ -50,6 +50,16 @@
 - `LSEConfig.cv_splits`, `high_cardinality_cap` and `confidence_floor` are now
   honoured (they were previously hard-coded).
 
+### Metrics
+- beta-recall follows Alaa et al. (2022) / synthcity: a real point is covered
+  only if its nearest synthetic point is closer than its nearest other real
+  point and lies within the beta-quantile radius around the synthetic centre.
+  The previous version omitted the nearest-neighbour condition and used the
+  real centre and radii, so it barely reacted to missing modes (0.84-0.95 on
+  copula data where the definition gives 0.05-0.48; 0.37-0.52 for a fully
+  collapsed generator, now ~0).  `alpha_beta_scores` matches synthcity's
+  `AlphaPrecision.metrics` to 1e-6 on identical inputs.
+
 ### API
 - `hif_score` returns `row_flags`, `row_validity`, `row_attribution`,
   `row_attribution_layer`, `layer_pvalues`, `calibration_validity`, per-rule
