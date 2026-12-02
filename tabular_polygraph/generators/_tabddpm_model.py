@@ -3,8 +3,8 @@ diffusion for categorical features (Kotelnikov et al., ICML 2023).
 
 Ported from synthcity 0.2.12 (https://github.com/vanderschaarlab/synthcity;
 ``synthcity.plugins.core.models.tabular_ddpm`` and ``...models.mlp``),
-licensed under the Apache License, Version 2.0 (see LICENSE-Apache-2.0 and
-NOTICE at the repository root).  synthcity's code is itself
+licensed under the Apache License, Version 2.0 (see LICENSE).
+synthcity's code is itself
 based on yandex-research/tab-ddpm, openai/guided-diffusion and
 ehoogeboom/multinomial_diffusion.  The diffusion core of synthcity 0.2.12 and
 of its fork ``tabeval`` 2026.10.15 is identical.
