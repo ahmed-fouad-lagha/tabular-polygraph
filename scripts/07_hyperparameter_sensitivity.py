@@ -1,14 +1,24 @@
 """
-Experiment: Hyperparameter Sensitivity Analysis (ported to current API).
+Experiment: sensitivity of HIF to its hyperparameters.
 
-Q: "Is HIF sensitive to hyperparameter choices or robust across settings?"
+HIF's defaults (5 hubs, 5th-percentile confidence floor, target false-
+rejection rate 0.05) are fixed a priori and used unchanged on every benchmark;
+this script only characterises how results move around them.  It is not used
+to choose them.
 
-Sweeps three HIF hyperparameters on Census ACS data:
-  1. Hub count K:          {1, 3, 5, 10, 15}
-  2. Confidence percentile: {1, 3, 5, 10}
-  3. Target false-rejection rate on held-out real rows: {0.01, 0.05, 0.10, 0.20}
+For each seed the real sample is split in half.  HIF is fitted on one half;
+the other half (genuine rows HIF never saw) has the categorical context of 5%
+of its rows re-drawn from the real value pools.  For each setting we report:
 
-Uses N seeds per configuration and reports mean +/- SEM.
+* recall: share of the corrupted rows that are flagged;
+* false-rejection rate (FRR): share of the clean held-out rows flagged, which
+  should track ``target_frr``;
+* the HIF pass rate of the whole evaluated cohort.
+
+Sweeps (one at a time, others at their defaults):
+  1. hub count K: {1, 3, 5, 10, 15}
+  2. confidence-floor percentile: {1, 3, 5, 10}
+  3. target false-rejection rate: {0.01, 0.05, 0.10, 0.20}
 
 Run:
     python scripts/07_hyperparameter_sensitivity.py --dataset census_acs --seeds 5
@@ -28,162 +38,96 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, load_real
+from _exp_utils import audit_hif, full_cohort
+
+DEFAULTS = {"hif_hubs": 5, "confidence_percentile": 5.0, "target_frr": 0.05}
+SWEEPS = {
+    "hif_hubs": [1, 3, 5, 10, 15],
+    "confidence_percentile": [1.0, 3.0, 5.0, 10.0],
+    "target_frr": [0.01, 0.05, 0.10, 0.20],
+}
+CORRUPT_SHARE = 0.05
 
 
-def run_single_config(
-    real_df: pd.DataFrame,
-    syn_df: pd.DataFrame,
-    hif_hubs: int,
-    confidence_percentile: float,
-    target_frr: float,
-    seed: int,
-) -> dict:
-    res = audit_hif(
-        real_df,
-        syn_df,
-        seed=seed,
-        hif_hubs=hif_hubs,
-        confidence_percentile=confidence_percentile,
-        target_frr=target_frr,
+def split_and_corrupt(
+    real: pd.DataFrame, seed: int
+) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
+    """(fit half, evaluated half with 5% corrupted rows, corrupted mask)."""
+    rng = np.random.default_rng([seed, 7])
+    order = rng.permutation(len(real))
+    half = len(real) // 2
+    fit = real.iloc[order[:half]].reset_index(drop=True)
+    evaluated = real.iloc[order[half:]].reset_index(drop=True)
+    corrupted = np.zeros(len(evaluated), dtype=bool)
+    rows = rng.choice(
+        len(evaluated), size=int(round(CORRUPT_SHARE * len(evaluated))), replace=False
     )
+    corrupted[rows] = True
+    for col in evaluated.columns:
+        if not pd.api.types.is_numeric_dtype(evaluated[col]):
+            pool = fit[col].dropna().unique()
+            evaluated.loc[rows, col] = rng.choice(pool, size=len(rows))
+    return fit, evaluated, corrupted
+
+
+def evaluate(
+    fit: pd.DataFrame,
+    evaluated: pd.DataFrame,
+    corrupted: np.ndarray,
+    seed: int,
+    **params,
+) -> dict:
+    res = audit_hif(fit, evaluated, seed=seed, **params)
+    flags = np.asarray(res["row_flags"], dtype=bool)
     return {
+        "recall": float(flags[corrupted].mean()),
+        "false_rejection_rate": float(flags[~corrupted].mean()),
         "hif_score": res["hif_score"],
-        "violation_rate": res["violation_rate"],
-        "mean_penalty": res["mean_penalty"],
-        "lse_violation_rate": res["lse_violation_rate"],
-        "nic_violation_rate": res["nic_violation_rate"],
-        "rule_violation_rate": res["rule_violation_rate"],
     }
 
 
-def make_corrupted_synthetic(
-    real_df: pd.DataFrame, p_hallucination: float = 0.05, seed: int = 42
-) -> pd.DataFrame:
-    rng = np.random.default_rng(seed)
-    syn_df = real_df.copy()
-    n_corrupt = int(len(syn_df) * p_hallucination)
-    if n_corrupt > 0:
-        cat_cols = [
-            c for c in syn_df.columns if not pd.api.types.is_numeric_dtype(syn_df[c])
-        ]
-        corrupt_idx = rng.choice(syn_df.index, size=n_corrupt, replace=False)
-        for col in cat_cols:
-            pool = real_df[col].dropna().unique()
-            syn_df.loc[corrupt_idx, col] = rng.choice(
-                pool, size=n_corrupt, replace=True
-            )
-    return syn_df
-
-
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Hyperparameter sensitivity sweep")
+    parser = argparse.ArgumentParser(description="HIF hyperparameter sensitivity")
     parser.add_argument("--dataset", type=str, default="census_acs")
     parser.add_argument("--records", type=int, default=2000)
     parser.add_argument("--seeds", type=int, default=5)
     parser.add_argument("--output-dir", default="outputs")
     args = parser.parse_args()
 
-    N_SEEDS = args.seeds
-    BASE_SEED = 42
+    seeds = [42 + i for i in range(args.seeds)]
+    cohorts = {
+        s: split_and_corrupt(full_cohort(args.dataset, args.records, s), s)
+        for s in seeds
+    }
 
-    print(f"[Sensitivity] Loading {args.dataset} data...")
-    real_df = load_real(args.dataset, n=args.records).dropna()
-    print(f"[Sensitivity] Real: {real_df.shape}")
+    rows = []
+    for param, values in SWEEPS.items():
+        print(f"\n[{param}]")
+        for value in values:
+            params = {**DEFAULTS, param: value}
+            per_seed = [evaluate(*cohorts[s], s, **params) for s in seeds]
+            row = {"sweep": param, "value": value}
+            for metric in ("recall", "false_rejection_rate", "hif_score"):
+                vals = np.array([r[metric] for r in per_seed])
+                row[f"{metric}_mean"] = float(vals.mean())
+                row[f"{metric}_se"] = (
+                    float(vals.std(ddof=1) / np.sqrt(len(vals)))
+                    if len(vals) > 1
+                    else np.nan
+                )
+            rows.append(row)
+            print(
+                f"  {param}={value}: recall={row['recall_mean']:.3f} "
+                f"FRR={row['false_rejection_rate_mean']:.3f} "
+                f"pass={row['hif_score_mean']:.3f}",
+                flush=True,
+            )
 
-    hub_counts = [1, 3, 5, 10, 15]
-    percentiles = [1, 3, 5, 10]
-    target_frrs = [0.01, 0.05, 0.10, 0.20]
-
-    all_results: list[dict] = []
-
-    # Each seed regenerates both the 5% corruption pattern and the sentinel
-    # fits, so the reported mean/SEM reflect the true run-to-run variance.
-    def per_seed_data(s: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-        syn_df = make_corrupted_synthetic(
-            real_df, p_hallucination=0.05, seed=BASE_SEED + s
-        )
-        return real_df, syn_df
-
-    # Sweep 1: Hub count K
-    print("\n[Sweep 1] Hub count K...")
-    for k in hub_counts:
-        scores, rates = [], []
-        for s in range(N_SEEDS):
-            _, syn_df = per_seed_data(s)
-            r = run_single_config(real_df, syn_df, k, 5.0, 0.05, BASE_SEED + s)
-            scores.append(r["hif_score"])
-            rates.append(r["violation_rate"])
-        all_results.append(
-            {
-                "sweep": "hub_count",
-                "param": "K",
-                "value": k,
-                "hif_score_mean": np.mean(scores),
-                "hif_score_se": np.std(scores, ddof=1) / np.sqrt(N_SEEDS),
-                "violation_rate_mean": np.mean(rates),
-                "violation_rate_se": np.std(rates, ddof=1) / np.sqrt(N_SEEDS),
-            }
-        )
-        print(
-            f"  K={k:>2d}: HIF={np.mean(scores):.4f} +/- {np.std(scores, ddof=1) / np.sqrt(N_SEEDS):.4f}"
-        )
-
-    # Sweep 2: Confidence percentile
-    print("\n[Sweep 2] Confidence floor percentile...")
-    for p in percentiles:
-        scores, rates = [], []
-        for s in range(N_SEEDS):
-            _, syn_df = per_seed_data(s)
-            r = run_single_config(real_df, syn_df, 5, float(p), 0.05, BASE_SEED + s)
-            scores.append(r["hif_score"])
-            rates.append(r["violation_rate"])
-        all_results.append(
-            {
-                "sweep": "confidence_percentile",
-                "param": "percentile",
-                "value": p,
-                "hif_score_mean": np.mean(scores),
-                "hif_score_se": np.std(scores, ddof=1) / np.sqrt(N_SEEDS),
-                "violation_rate_mean": np.mean(rates),
-                "violation_rate_se": np.std(rates, ddof=1) / np.sqrt(N_SEEDS),
-            }
-        )
-        print(
-            f"  P={p:>2d}: HIF={np.mean(scores):.4f} +/- {np.std(scores, ddof=1) / np.sqrt(N_SEEDS):.4f}"
-        )
-
-    # Sweep 3: Target false-rejection rate (HIF operating point)
-    print("\n[Sweep 3] Target false-rejection rate...")
-    for t in target_frrs:
-        scores, rates = [], []
-        for s in range(N_SEEDS):
-            _, syn_df = per_seed_data(s)
-            r = run_single_config(real_df, syn_df, 5, 5.0, t, BASE_SEED + s)
-            scores.append(r["hif_score"])
-            rates.append(r["violation_rate"])
-        all_results.append(
-            {
-                "sweep": "target_frr",
-                "param": "target_frr",
-                "value": t,
-                "hif_score_mean": np.mean(scores),
-                "hif_score_se": np.std(scores, ddof=1) / np.sqrt(N_SEEDS),
-                "violation_rate_mean": np.mean(rates),
-                "violation_rate_se": np.std(rates, ddof=1) / np.sqrt(N_SEEDS),
-            }
-        )
-        print(
-            f"  FRR={t:.2f}: HIF={np.mean(scores):.4f} +/- {np.std(scores, ddof=1) / np.sqrt(N_SEEDS):.4f}"
-        )
-
-    df = pd.DataFrame(all_results)
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "hyperparameter_sensitivity.csv"
-    df.to_csv(out_path, index=False)
-    print(f"\n[Done] Results saved to {out_path}")
-    print(df.to_string(index=False))
+    pd.DataFrame(rows).to_csv(out_path, index=False)
+    print(f"\nResults saved to {out_path}")
 
 
 if __name__ == "__main__":
