@@ -190,6 +190,13 @@
   outside their interval, uncertainty breaking ties).  Bounds are inclusive
   as in Definition 3.1; the code's strict comparison counted every exactly
   predicted 0/1 value as outside its zero-width interval.
+- Rule-check baseline of Long et al. (2025; `_baselines/rules.py`):
+  per-row hierarchy consistency (tuple seen in the training rows) and
+  arithmetic identities (relative tolerance 1e-3), with hand-written rule
+  sets as in the paper.  Only the paper's rule kinds are used and only rules
+  every real row satisfies: Supermarket Sales (four identities, branch-city)
+  and Online Purchases (two identities).  Adult, Credit Default and Census
+  ACS have no such rules; a test checks every rule against all real rows.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
