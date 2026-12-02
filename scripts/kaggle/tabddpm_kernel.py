@@ -1,7 +1,7 @@
 """Kaggle GPU job: train TabDDPM cohorts prepared by ``scripts/kaggle_tabddpm.py``.
 
 Runs as a private Kaggle script kernel with GPU and internet enabled.  It
-installs the bundled wheel of ``tabular_polygraph`` (core dependencies only;
+installs the bundled source of ``tabular_polygraph`` (core dependencies only;
 Kaggle's own CUDA build of torch is used) and runs every job through
 ``TabDDPMGenerator.fit`` / ``generate``, i.e. the same code path as local runs.
 Each job runs in a child process pinned to one GPU.  Results go to
@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import shutil
 import subprocess
 import sys
 import time
@@ -46,10 +47,19 @@ def find_bundle() -> Path:
 
 
 def install(bundle: Path) -> None:
-    wheels = sorted(bundle.glob("tabular_polygraph-*.whl"))
-    if len(wheels) != 1:
-        raise SystemExit(f"expected one tabular_polygraph wheel, found {wheels}")
-    sh(sys.executable, "-m", "pip", "install", "-q", str(wheels[0]))
+    """pip-install the bundled package source (copied out of the read-only
+    input mount, since building writes next to the sources)."""
+    source = bundle / "package"
+    if not (source / "pyproject.toml").exists():
+        listing = sorted(str(p.relative_to(bundle)) for p in bundle.rglob("*"))[:50]
+        raise SystemExit(f"package source missing from the bundle: {listing}")
+    build = Path("/tmp/tabular_polygraph_src")
+    shutil.rmtree(build, ignore_errors=True)
+    shutil.copytree(source, build)
+    # The mount is read-only and copytree keeps modes; the build writes here.
+    for path in [build, *build.rglob("*")]:
+        path.chmod(path.stat().st_mode | 0o200)
+    sh(sys.executable, "-m", "pip", "install", "-q", str(build))
     print(sh(sys.executable, __file__, "--env"), flush=True)
 
 
