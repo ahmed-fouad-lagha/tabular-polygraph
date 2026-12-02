@@ -96,11 +96,8 @@ def test_compare_applies_candidate_overrides(monkeypatch, tmp_path):
     mod.compare(args)
     assert [j["variant"] for j in jobs] == list(mod.CANDIDATES)
     for job in jobs:
-        opts = dict(zip(job["fit_args"][::2], job["fit_args"][1::2], strict=True))
-        expected = {
+        assert job["generator_kwargs"] == {
             **mod.GENERATOR_SETTINGS["tabddpm"],
             **mod.CANDIDATES[job["variant"]],
         }
-        assert float(opts["--weight-decay"]) == expected.get("weight_decay", 1e-4)
-        assert int(opts["--num-timesteps"]) == expected.get("num_timesteps", 1000)
-        assert float(opts["--lr"]) == expected["lr"]
+    assert jobs[2]["generator_kwargs"]["num_timesteps"] == 100  # wd0_T100

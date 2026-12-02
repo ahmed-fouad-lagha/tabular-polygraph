@@ -1,11 +1,12 @@
 """Train TabDDPM cohorts on a Kaggle GPU and place them in the synthetic cache.
 
 Kaggle is only an accelerator: ``prepare`` builds exactly the training frames
-the experiment scripts use (``full_cohort`` / ``utility_cohort``), ``push``
-uploads them as a private dataset and starts a private GPU kernel running the
-package's own ``_tabddpm_runner.py``, and ``pull`` writes the samples into
-``SYNTH_CACHE_DIR`` under the names ``generate()`` looks up.  Any cohort that
-is missing or mismatched is simply trained locally by the experiment script.
+the benchmark uses (``benchmark_cohort``) and a wheel of this package, ``push``
+uploads them as a private dataset and starts a private GPU kernel that runs
+``TabDDPMGenerator`` from that wheel (the same code as local runs), and
+``pull`` writes the samples into ``SYNTH_CACHE_DIR`` under the names
+``generate()`` looks up, with the remote torch/CUDA/GPU in their metadata.
+Any cohort that is missing is simply trained locally by the experiment script.
 
 Usage:
     python scripts/kaggle_tabddpm.py prepare --seeds 5
@@ -32,6 +33,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -53,7 +55,6 @@ from _exp_utils import (
     benchmark_cohort,
     cohort_cache_path,
     cohort_recipe,
-    generator_epochs,
     write_cohort_metadata,
 )
 from tabular_polygraph.generators import TabDDPMGenerator
@@ -106,16 +107,16 @@ def _job(
     data_dir: Path,
     **meta,
 ) -> dict:
-    """Write the training frame and return the job record (shared fit args)."""
+    """Write the training frame and return the job record."""
     train.to_parquet(data_dir / "jobs" / f"{job_id}.parquet", index=False)
     kwargs = dict(meta.pop("generator_kwargs"))
-    gen = TabDDPMGenerator(seed=seed, **kwargs)
+    TabDDPMGenerator(seed=seed, **kwargs)  # reject invalid settings before upload
     return {
         "id": job_id,
         "cache_name": cache_name,
         "seed": seed,
         "n": n,
-        "fit_args": gen.fit_args(),
+        "generator_kwargs": kwargs,
         **meta,
     }
 
@@ -128,11 +129,7 @@ def compare(args: argparse.Namespace) -> None:
     for dataset in args.datasets:
         train, _, n = benchmark_cohort(dataset, args.rows, args.seed)
         for name in args.variants or CANDIDATES:
-            kwargs = {
-                **GENERATOR_SETTINGS["tabddpm"],
-                "epochs": generator_epochs("tabddpm", len(train)),
-                **CANDIDATES[name],
-            }
+            kwargs = {**GENERATOR_SETTINGS["tabddpm"], **CANDIDATES[name]}
             job_id = f"compare_{dataset}_{name}"
             jobs.append(
                 _job(
@@ -164,7 +161,6 @@ def prepare(args: argparse.Namespace) -> None:
             cache_path = cohort_cache_path(train, n, seed, "tabddpm")
             if cache_path.exists():
                 continue
-            epochs = generator_epochs("tabddpm", len(train))
             jobs.append(
                 _job(
                     cache_path.stem,
@@ -174,7 +170,7 @@ def prepare(args: argparse.Namespace) -> None:
                     seed,
                     data_dir,
                     dataset=dataset,
-                    generator_kwargs={"epochs": epochs, **settings},
+                    generator_kwargs=dict(settings),
                 )
             )
     _write_bundle(bundle, jobs)
@@ -184,10 +180,16 @@ def prepare(args: argparse.Namespace) -> None:
 def _write_bundle(bundle: Path, jobs: list[dict]) -> None:
     data_dir = bundle / "dataset"
     (data_dir / "jobs.json").write_text(json.dumps(jobs, indent=1))
-    shutil.copy(
-        ROOT / "tabular_polygraph" / "generators" / "_tabddpm_runner.py", data_dir
-    )
-    shutil.copy(ROOT / "requirements-tabddpm-gpu.lock", data_dir)
+    # The kernel runs TabDDPMGenerator from a wheel of this checkout, built
+    # via an sdist so no stale build/ directory can leak into it.
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(
+            ["uv", "build", "--out-dir", tmp, str(ROOT)],
+            check=True,
+            capture_output=True,
+        )
+        (wheel,) = Path(tmp).glob("tabular_polygraph-*.whl")
+        shutil.copy(wheel, data_dir)
 
     user = _username()
     (data_dir / "dataset-metadata.json").write_text(
@@ -275,12 +277,7 @@ def pull(args: argparse.Namespace) -> None:
     out_dir.mkdir(parents=True)
     _kaggle("kernels", "output", f"{_username()}/{KERNEL_SLUG}", "-p", str(out_dir))
     jobs = json.loads((data_dir / "jobs.json").read_text())
-    timings = list(out_dir.rglob("timings.json"))
-    if timings:
-        shutil.copy(timings[0], args.bundle / "timings.json")
     SYNTH_CACHE_DIR.mkdir(parents=True, exist_ok=True)
-
-    timing = {r["id"]: r for r in json.loads(timings[0].read_text())} if timings else {}
     placed, diagnostics = 0, []
     for job in jobs:
         hits = list(out_dir.rglob(job["cache_name"]))
@@ -288,7 +285,10 @@ def pull(args: argparse.Namespace) -> None:
             print(f"missing: {job['id']}")
             continue
         train = pd.read_parquet(data_dir / "jobs" / f"{job['id']}.parquet")
-        syn = _restore(job, data_dir, hits[0])
+        syn = pd.read_parquet(hits[0])
+        if syn.columns.tolist() != train.columns.tolist() or len(syn) != job["n"]:
+            raise SystemExit(f"{job['id']}: sample does not match its training frame")
+        fit = json.loads(Path(f"{hits[0]}.fit.json").read_text())
         diagnostics.append(
             {
                 "dataset": job["dataset"],
@@ -296,9 +296,7 @@ def pull(args: argparse.Namespace) -> None:
                 "seed": job["seed"],
                 "n_train": len(train),
                 **convergence_diagnostics(train, syn),
-                "fit_minutes": round(
-                    timing.get(job["id"], {}).get("fit_seconds", float("nan")) / 60, 1
-                ),
+                "fit_minutes": round(fit["fit_seconds"] / 60, 1),
             }
         )
         if "variant" in job:  # a candidate configuration: report, never cache
@@ -315,8 +313,9 @@ def pull(args: argparse.Namespace) -> None:
             target,
             job["seed"],
             job["n"],
-            cohort_recipe("tabddpm", generator_epochs("tabddpm", len(train))),
+            cohort_recipe("tabddpm", None),
             device="kaggle-gpu",
+            remote=fit,
         )
         loss = Path(f"{hits[0]}.loss.csv")
         if loss.exists():
@@ -330,13 +329,6 @@ def pull(args: argparse.Namespace) -> None:
         table = pd.DataFrame(diagnostics)
         table.to_csv(args.bundle / "diagnostics.csv", index=False)
         print(table.to_string(index=False))
-
-
-def _restore(job: dict, data_dir: Path, sample_path: Path) -> pd.DataFrame:
-    train = pd.read_parquet(data_dir / "jobs" / f"{job['id']}.parquet")
-    gen = TabDDPMGenerator()
-    gen._record_schema(train)
-    return gen.restore_schema(pd.read_parquet(sample_path))
 
 
 def convergence_diagnostics(real: pd.DataFrame, syn: pd.DataFrame) -> dict:

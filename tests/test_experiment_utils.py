@@ -208,16 +208,16 @@ def test_atomic_write_leaves_no_temp_on_failure(tmp_path) -> None:
     assert list(tmp_path.iterdir()) == []
 
 
-def test_tabddpm_budget_is_counted_in_gradient_steps() -> None:
+def test_tabddpm_budget_is_gradient_steps_not_epochs() -> None:
     import _exp_utils
 
-    # 2,000 rows at batch 1024 -> 2 batches per epoch.
-    assert _exp_utils.tabddpm_epochs(2000, steps=10_000) == 5_000
-    assert _exp_utils.tabddpm_epochs(664, steps=10_000) == 10_000
-    assert _exp_utils.generator_epochs("tabddpm", 2000) == _exp_utils.tabddpm_epochs(
-        2000
-    )
+    assert _exp_utils.GENERATOR_SETTINGS["tabddpm"]["steps"] == 30_000
+    assert _exp_utils.generator_epochs("tabddpm", 2000) is None
     assert _exp_utils.generator_epochs("gaussian", 2000) is None
+    assert (
+        _exp_utils.generator_epochs("ctgan", 2000)
+        == _exp_utils.DEFAULT_GENERATOR_EPOCHS
+    )
 
 
 def test_census_state_is_a_feature_for_every_seed() -> None:
@@ -309,12 +309,29 @@ def test_cache_key_follows_the_recipe(monkeypatch, tmp_path) -> None:
     assert _exp_utils.cohort_cache_path(real, 50, 1, "ctgan") != base
 
 
-def test_recipe_reads_tabddpm_pins_from_its_lock() -> None:
+def test_tabddpm_recipe_covers_its_libraries_and_model_code(monkeypatch) -> None:
+    from importlib.metadata import version
+    from pathlib import Path
+
     import _exp_utils
 
-    libs = _exp_utils.cohort_recipe("tabddpm", 1000)["libraries"]
-    assert libs["synthcity"] == "0.2.12"
-    assert "+" not in libs["torch"]  # CPU and CUDA builds share the key
+    recipe = _exp_utils.cohort_recipe("tabddpm", None)
+    assert recipe["libraries"] == {
+        lib: version(lib) for lib in ("torch", "numpy", "scikit-learn")
+    }
+    assert recipe["settings"] == dict(
+        sorted(_exp_utils.GENERATOR_SETTINGS["tabddpm"].items())
+    )
+    # Editing the ported model changes the key.
+    read_bytes = Path.read_bytes
+    monkeypatch.setattr(
+        Path,
+        "read_bytes",
+        lambda self: (
+            read_bytes(self) + (b"#" if self.name == "_tabddpm_model.py" else b"")
+        ),
+    )
+    assert _exp_utils.cohort_recipe("tabddpm", None)["code"] != recipe["code"]
 
 
 def test_cached_cohort_is_validated_and_documented(monkeypatch, tmp_path) -> None:

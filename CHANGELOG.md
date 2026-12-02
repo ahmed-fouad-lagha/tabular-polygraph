@@ -111,14 +111,25 @@
 - `HIFMetric` / `fidelity_report` pass the complete `HIFConfig` (previously only
   selected fields were forwarded); `fidelity_report(hif_config=...,
   hif_target_frr=...)` and the `--hif-target-frr` CLI option.
-- New `TabDDPMGenerator` (synthcity), run in a separate environment; available
-  as `--generator tabddpm`.  Column types are declared (categorical = not
-  numeric by dtype), as in the original TabDDPM: synthcity alone treats any
-  column with more than 10 values as continuous, so e.g. US states or
-  occupations would be diffused as Gaussian noise over arbitrary integer
-  codes.  The runner requires synthcity 0.2.12 and reports the types used
-  (`TabDDPMGenerator.fit_info`).  Unconditional, like the other generators
-  (the original conditions on the class label).
+- New `TabDDPMGenerator` (Kotelnikov et al., 2023), available as
+  `--generator tabddpm` with the `tabddpm` extra (torch only).  The model is
+  ported from synthcity 0.2.12 (Apache-2.0; see `NOTICE`), reduced to the
+  configuration TabDDPM uses, and runs in process like CTGAN and TVAE.
+  `tests/generators/test_tabddpm_parity.py` checks the port against synthcity
+  with shared weights: every diffusion function to float tolerance, and the
+  seeded training loss and ancestral sample.  Data handling and training
+  follow the original implementation (yandex-research/tab-ddpm): column
+  types are declared (categorical = not numeric by dtype; synthcity alone
+  treats any column with more than 10 values as continuous, so US states
+  would be diffused as Gaussian noise over integer codes), quantile
+  normalisation, a budget of gradient steps (`steps`) over batches
+  reshuffled each epoch with the learning rate decayed linearly per step,
+  and `round_columns` for integer columns with at most 32 values.  Seeding
+  is per generator (synthcity reseeds the global RNG to 0 while building its
+  MLP, so its training noise did not depend on the seed).  Synthcity's
+  generic post-processing (schema filter and `drop_duplicates`) is not
+  applied.  Unconditional, like the other generators (the original
+  conditions on the class label).  `fit_info` reports the column types used.
 
 ### Experiments
 - Downstream utility is evaluated only on datasets with a genuine target
@@ -133,7 +144,7 @@
 - CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).
 - Generated cohorts and training-loss traces are cached on disk.  The cache key
   covers the full recipe: training data, generator, seed, epochs, settings,
-  versions of the generating libraries (TabDDPM: pins of its lock), a
+  versions of the generating libraries, a
   fingerprint of the generator's source code, and `CACHE_VERSION`.  Cached
   files are validated on read (rows, columns), each has a `.json` record of
   how it was made (including the device: local or Kaggle GPU), and
@@ -147,10 +158,12 @@
   for datasets with a utility target, every sampled row otherwise.  It used
   to also train TabDDPM on the full sample of the utility datasets, cohorts
   no experiment reads.
-- TabDDPM exposes `weight_decay` (synthcity default 1e-4) and
-  `num_timesteps` (default 1000).  `kaggle_tabddpm.py compare` trains
-  candidate configurations on one seed and `pull` reports their
-  convergence diagnostics without caching them.
+- `kaggle_tabddpm.py` runs TabDDPM on a Kaggle GPU from a wheel of the
+  checkout (the same `TabDDPMGenerator` code path as local runs); each
+  cohort's metadata records the remote torch, CUDA and GPU.  `compare`
+  trains candidate configurations (e.g. `weight_decay`, `num_timesteps`) on
+  one seed and `pull` reports their convergence diagnostics without caching
+  them.
 - TabDDPM joins the arithmetic-identity check (script 09); its frames are
   the benchmark frames, so it reuses the benchmark cohorts.  The benchmark
   (script 03) runs on the same seeds as the other paired-utility experiments.

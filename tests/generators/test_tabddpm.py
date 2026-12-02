@@ -1,15 +1,17 @@
-"""TabDDPMGenerator: subprocess wiring, schema handling and the real runner."""
+"""TabDDPMGenerator: data handling, training loop, seeding and CLI wiring.
 
-import os
-import sys
-from pathlib import Path
+Model numerics are checked against synthcity in test_tabddpm_parity.py.
+"""
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from tabular_polygraph.generators import TabDDPMGenerator
-from tabular_polygraph.generators.tabddpm import TABDDPM_PYTHON_ENV
+torch = pytest.importorskip("torch")
+
+from tabular_polygraph.generators import TabDDPMGenerator  # noqa: E402
+
+TINY = {"steps": 20, "num_timesteps": 10, "hidden_layers": 1, "hidden_units": 16}
 
 
 def _data(n=120):
@@ -18,84 +20,33 @@ def _data(n=120):
         {
             "age": rng.integers(18, 80, n),
             "income": rng.uniform(1e4, 1e5, n),
+            "rooms": rng.choice([1, 2, 4, 8], n),
+            "owner": rng.choice([True, False], n),
             "cat": rng.choice(["a", "b"], n),
         }
     )
 
 
-@pytest.fixture
-def fake_runner(monkeypatch, tmp_path):
-    """Replace the out-of-process runner with an in-process fake."""
-    calls = []
-
-    def _run(self, *args):
-        calls.append(args)
-        if args[0] == "fit":
-            Path(args[2]).write_bytes(b"model")
-            return '{"fit_seconds": 0.1, "categorical": ["cat"]}\n'
-        n = int(args[args.index("--n") + 1])
-        train = pd.read_parquet(self._workdir / "train.parquet")
-        sample = train.sample(n, replace=True, random_state=0)
-        sample["age"] = sample["age"].astype(float) + 0.4  # runner returns floats
-        sample.to_parquet(args[2], index=False)
-        return ""
-
-    monkeypatch.setattr(TabDDPMGenerator, "_run", _run)
-    return calls
+@pytest.fixture(scope="module")
+def fitted():
+    gen = TabDDPMGenerator(seed=3, **TINY).fit(_data())
+    return gen, gen.generate(200, seed=1).drop(columns="syn_id")
 
 
-def test_fit_generate_roundtrip_restores_schema(fake_runner):
-    gen = TabDDPMGenerator(epochs=7, batch_size=32, encoder="minmax", seed=3)
+def test_schema_dtypes_and_domains_are_restored(fitted):
+    gen, syn = fitted
     real = _data()
-    gen.fit(real)
-    syn = gen.generate(50, seed=5)
-
-    assert gen.fit_seconds == 0.1
-    assert list(syn.columns) == ["syn_id", *real.columns]
-    assert len(syn) == 50
-    assert syn["age"].dtype == real["age"].dtype
-    fit_args = fake_runner[0]
-    assert fit_args[0] == "fit"
-    assert fit_args[fit_args.index("--n-iter") + 1] == "7"
-    assert fit_args[fit_args.index("--encoder") + 1] == "minmax"
-    sample_args = fake_runner[1]
-    assert sample_args[sample_args.index("--seed") + 1] == "5"
+    assert syn.columns.tolist() == real.columns.tolist()
+    assert (syn.dtypes == real.dtypes).all()
+    assert set(syn["cat"]) <= {"a", "b"}
+    assert set(syn["owner"]) <= {True, False}
+    for col in ("age", "income"):
+        assert syn[col].between(real[col].min(), real[col].max()).all()
 
 
-def test_generate_before_fit_raises():
-    with pytest.raises(RuntimeError, match="not been fitted"):
-        TabDDPMGenerator().generate(5)
-
-
-def test_missing_environment_gives_actionable_error(monkeypatch):
-    monkeypatch.delenv(TABDDPM_PYTHON_ENV, raising=False)
-    gen = TabDDPMGenerator(python="/nonexistent/python")
-    with pytest.raises(RuntimeError, match="setup_tabddpm_env.sh"):
-        gen.fit(_data())
-
-
-def test_runner_failure_surfaces_stderr(tmp_path):
-    failing = tmp_path / "python"
-    failing.write_text(
-        f"#!{sys.executable}\nimport sys\nsys.stderr.write('boom')\nsys.exit(3)\n"
-    )
-    failing.chmod(0o755)
-    gen = TabDDPMGenerator(python=failing)
-    with pytest.raises(RuntimeError, match="boom"):
-        gen.fit(_data())
-
-
-@pytest.mark.slow
-@pytest.mark.skipif(
-    not os.environ.get(TABDDPM_PYTHON_ENV)
-    or not Path(os.environ[TABDDPM_PYTHON_ENV]).exists(),
-    reason="TabDDPM environment not configured",
-)
-def test_real_runner_models_high_cardinality_categoricals_as_categorical():
-    """synthcity alone would diffuse a 15-level categorical column as a
-    continuous code; the runner must declare it categorical."""
-    import numpy as np
-
+def test_column_types_are_declared_not_inferred():
+    """A 15-level string column is categorical (multinomial diffusion), as in
+    the original TabDDPM; synthcity alone treated > 10 levels as continuous."""
     rng = np.random.default_rng(0)
     levels = [f"L{i:02d}" for i in range(15)]
     real = pd.DataFrame(
@@ -105,38 +56,85 @@ def test_real_runner_models_high_cardinality_categoricals_as_categorical():
             "income": rng.normal(50, 10, 300),
         }
     )
-    gen = TabDDPMGenerator(epochs=2, batch_size=64)
-    gen.fit(real)
-    assert set(gen.fit_info["categorical"]) == {"region", "small"}
-    assert sorted(gen.fit_info["category_sizes"]) == [2, 15]
+    gen = TabDDPMGenerator(**TINY).fit(real)
+    assert gen.fit_info["categorical"] == ["region", "small"]
+    assert gen.fit_info["category_sizes"] == [15, 2]
     assert gen.fit_info["n_numerical"] == 1
-    syn = gen.generate(200, seed=1)
-    assert set(syn["region"]) <= set(levels)
+    assert set(gen.generate(100, seed=1)["region"]) <= set(levels)
 
 
-@pytest.mark.slow
-@pytest.mark.skipif(
-    not os.environ.get(TABDDPM_PYTHON_ENV)
-    or not Path(os.environ[TABDDPM_PYTHON_ENV]).exists(),
-    reason="TabDDPM environment not configured",
-)
-def test_real_runner_smoke():
-    gen = TabDDPMGenerator(epochs=2, batch_size=64)
-    gen.fit(_data())
-    syn = gen.generate(20, seed=1)
-    assert len(syn) == 20
-    assert set(syn["cat"]) <= {"a", "b"}
+def test_low_cardinality_integer_columns_snap_to_training_values(fitted):
+    """round_columns of the original: <= 32 integer values -> nearest value."""
+    gen, syn = fitted
+    assert set(syn["rooms"]) <= {1, 2, 4, 8}
+    assert "rooms" in gen._round_values and "age" not in gen._round_values
+
+
+def test_training_runs_the_step_budget_and_logs_losses():
+    gen = TabDDPMGenerator(**{**TINY, "steps": 250}, batch_size=32).fit(_data())
+    assert gen.loss_values["step"].tolist() == [100, 200]
+    assert np.isfinite(gen.loss_values[["mloss", "gloss"]].to_numpy()).all()
+
+
+def test_learning_rate_decays_linearly_to_zero(monkeypatch):
+    seen = []
+    original = torch.optim.AdamW.step
+
+    def record(self, *args, **kwargs):
+        seen.append(self.param_groups[0]["lr"])
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(torch.optim.AdamW, "step", record)
+    TabDDPMGenerator(**{**TINY, "steps": 10}, lr=1e-3).fit(_data())
+    np.testing.assert_allclose(
+        seen, [1e-3 * (1 - max(s - 1, 0) / 10) for s in range(10)]
+    )
+
+
+def test_seeded_and_leaves_global_rng_untouched():
+    torch.manual_seed(123)
+    expected = torch.rand(1).item()
+    torch.manual_seed(123)
+    a = TabDDPMGenerator(seed=5, **TINY).fit(_data()).generate(50, seed=2)
+    assert torch.rand(1).item() == expected
+    b = TabDDPMGenerator(seed=5, **TINY).fit(_data()).generate(50, seed=2)
+    c = TabDDPMGenerator(seed=6, **TINY).fit(_data()).generate(50, seed=2)
+    assert a.drop(columns="syn_id").equals(b.drop(columns="syn_id"))
+    assert not a.drop(columns="syn_id").equals(c.drop(columns="syn_id"))
+
+
+def test_missing_values_are_rejected():
+    data = _data()
+    data.loc[0, "income"] = np.nan
+    with pytest.raises(ValueError, match="missing values"):
+        TabDDPMGenerator(**TINY).fit(data)
+
+
+def test_epochs_is_not_a_tabddpm_argument():
+    with pytest.raises(TypeError):
+        TabDDPMGenerator(epochs=5)
+
+
+def test_generate_before_fit_raises():
+    with pytest.raises(RuntimeError, match="not been fitted"):
+        TabDDPMGenerator().generate(5)
+
+
+def test_filters_select_rows(fitted):
+    gen, _ = fitted
+    syn = gen.generate(20, filters={"cat": ["a"]}, seed=4)
+    assert len(syn) == 20 and set(syn["cat"]) == {"a"}
 
 
 def test_cli_factory_builds_tabddpm():
     from tabular_polygraph.cli.helpers import _create_generator_instance
 
-    gen = _create_generator_instance("tabddpm", verbose=False, epochs=5)
+    gen = _create_generator_instance("tabddpm", verbose=False, steps=5)
     assert isinstance(gen, TabDDPMGenerator)
-    assert gen._epochs == 5
+    assert gen._steps == 5
 
 
-def test_cli_passes_seed_to_tabddpm(monkeypatch, tmp_path):
+def test_cli_passes_seed_and_rejects_epochs(monkeypatch, tmp_path):
     from tabular_polygraph.cli import generate as gen_cli
     from tabular_polygraph.cli import helpers
 
@@ -158,41 +156,8 @@ def test_cli_passes_seed_to_tabddpm(monkeypatch, tmp_path):
     )
     assert captured["generator_type"] == "tabddpm"
     assert captured["seed"] == 123
-
-
-def test_fit_args_carry_full_configuration():
-    gen = TabDDPMGenerator(
-        epochs=9,
-        batch_size=64,
-        encoder="robust",
-        lr=1e-3,
-        hidden_layers=4,
-        hidden_units=1024,
-        weight_decay=0.0,
-        num_timesteps=100,
-        seed=7,
-    )
-    args = gen.fit_args()
-    opts = dict(zip(args[::2], args[1::2], strict=True))
-    assert opts == {
-        "--seed": "7",
-        "--n-iter": "9",
-        "--batch-size": "64",
-        "--encoder": "robust",
-        "--lr": "0.001",
-        "--hidden-layers": "4",
-        "--hidden-units": "1024",
-        "--weight-decay": "0.0",
-        "--num-timesteps": "100",
-    }
-
-
-def test_restore_schema_matches_training_columns_and_dtypes():
-    real = _data(30)
-    gen = TabDDPMGenerator()
-    gen._record_schema(real)
-    raw = real[["cat", "income", "age"]].copy()  # runner may reorder columns
-    raw["age"] = raw["age"].astype(float) + 0.3
-    out = gen.restore_schema(raw)
-    assert list(out.columns) == list(real.columns)
-    assert out["age"].dtype == real["age"].dtype
+    assert "epochs" not in captured
+    with pytest.raises(SystemExit, match="--epochs applies to CTGAN and TVAE"):
+        gen_cli._fit_custom_input_generator(
+            str(data), [], generator_type="tabddpm", seed=1, epochs=5
+        )

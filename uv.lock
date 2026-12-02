@@ -3309,6 +3309,9 @@ plot = [
     { name = "matplotlib", version = "3.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "seaborn" },
 ]
+tabddpm = [
+    { name = "torch" },
+]
 test = [
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -3341,12 +3344,13 @@ requires-dist = [
     { name = "seaborn", marker = "extra == 'plot'", specifier = ">=0.12" },
     { name = "tabular-polygraph", extras = ["test", "lint"], marker = "extra == 'dev'" },
     { name = "torch", marker = "extra == 'ctgan'", specifier = ">=1.13" },
+    { name = "torch", marker = "extra == 'tabddpm'", specifier = ">=2.1" },
     { name = "torch", marker = "extra == 'tvae'", specifier = ">=1.13" },
     { name = "tqdm", specifier = ">=4.65.0" },
     { name = "twine", marker = "extra == 'dev'" },
     { name = "xgboost", specifier = ">=2.0,<3.3" },
 ]
-provides-extras = ["test", "vine", "ctgan", "tvae", "lint", "plot", "dev"]
+provides-extras = ["test", "vine", "ctgan", "tvae", "tabddpm", "lint", "plot", "dev"]
 
 [[package]]
 name = "threadpoolctl"
