@@ -124,7 +124,12 @@ def test_miner_matches_brute_force_exactly():
 
 def test_miner_is_deterministic_and_order_invariant():
     df = _structured(seed=1)
-    kw = dict(min_confidence=0.9, min_support=0.02, max_rules=50, pre_binned=True)
+    kw = {
+        "min_confidence": 0.9,
+        "min_support": 0.02,
+        "max_rules": 50,
+        "pre_binned": True,
+    }
     first = mine_implication_rules(df, list(df.columns), **kw)
     shuffled = df.sample(frac=1, random_state=3).reset_index(drop=True)
     assert mine_implication_rules(shuffled, list(df.columns), **kw) == first
