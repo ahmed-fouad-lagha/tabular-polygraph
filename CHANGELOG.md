@@ -39,6 +39,8 @@
   (`NICConfig.cv_folds`, 5), as in FRaC.  In-sample residuals were optimistic:
   on the benchmarks 7-15% of fresh genuine rows exceeded a column's 95th
   percentile threshold (up to 20% for single columns); now about 5%.
+- Discrete numeric values are labelled by value, not dtype (`3` and `3.0` are
+  both `bin_3`), so a float copy of an integer column no longer violates rules.
 - Binning labels depend only on the fitted edges (constant subsets of a column
   were previously relabelled `bin_0`).
 - `LSEConfig.cv_splits`, `high_cardinality_cap` and `confidence_floor` are now
