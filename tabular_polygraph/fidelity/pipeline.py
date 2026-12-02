@@ -282,6 +282,12 @@ class FidelityPipeline:
         real = categorical_text(real[cols])
         syn = align_to_reference(real, synthetic[cols])
         if real_holdout is not None:
+            missing = [c for c in cols if c not in real_holdout.columns]
+            if missing:
+                raise ValueError(
+                    f"real_holdout lacks evaluated column(s) {missing}; it must "
+                    "have the same columns as the real data."
+                )
             real_holdout = align_to_reference(real, real_holdout[cols])
 
         report = FidelityReport(
