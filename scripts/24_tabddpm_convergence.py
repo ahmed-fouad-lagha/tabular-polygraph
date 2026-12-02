@@ -1,9 +1,9 @@
 """
 Experiment: does TabDDPM converge on the benchmark tables?
 
-TabDDPM runs with its authors' configuration for Adult on every dataset
-(``AUTHORS_CONFIG``), not tuned on our data.  This script checks that the cohorts the experiments use are
-those of a trained model.  Per dataset, the seed's benchmark cohort
+TabDDPM runs with the configuration its first author recommends for any
+dataset (``DEFAULT_HYPERPARAMETERS``), not tuned on our data.  This script
+checks that the cohorts the experiments use are those of a trained model.  Per dataset, the seed's benchmark cohort
 (``benchmark_cohort`` + ``generate``: the cached cohort script 03 uses) is
 checked three ways:
 
@@ -14,10 +14,10 @@ checked three ways:
    clipped there) next to the real share, mean KS over continuous columns
    and mean total-variation distance over the others
    (``marginal_diagnostics``).
-3. No copying: 30,000 steps on ~1,400-2,000 rows.  Gower distance from each synthetic row to its closest training row
-   (DCR) against each training row's distance to its closest other training
-   row, and the share of exact copies against the real duplicate share
-   (``copy_diagnostics``).
+3. No copying (30,000 steps on 664-2,000 rows): Gower distance from each
+   synthetic row to its closest training row (DCR) against each training
+   row's distance to its closest other training row, and the share of exact
+   copies against the real duplicate share (``copy_diagnostics``).
 
 Run:
     python scripts/24_tabddpm_convergence.py
@@ -166,8 +166,15 @@ def nearest_gower(
 def copy_diagnostics(train: pd.DataFrame, syn: pd.DataFrame) -> dict:
     """Closeness of synthetic rows to training rows (check 3).
 
-    ``dcr_ratio`` well below 1 means synthetic rows sit closer to training
-    rows than training rows sit to each other: memorisation.
+    A training row's distance to its closest *other* training row is what a
+    fresh draw from the same distribution would show.  ``closer_than_real``
+    is the share of synthetic rows nearer to a training row than that
+    distance is for half the training rows (``dcr_real_median``): about 0.5
+    or less for a model that does not memorise, near 1 for one that copies.
+    ``exact_copy_rate`` is compared with ``real_duplicate_rate``, the share
+    of training rows with an exact duplicate (real tables can have them).
+    A ratio of medians is not reported: with near-duplicate real rows the
+    real median is close to 0 and the ratio says nothing.
     """
     syn_dcr = nearest_gower(train, syn[train.columns])
     real_dcr = nearest_gower(train, train, exclude_self=True)
@@ -177,9 +184,7 @@ def copy_diagnostics(train: pd.DataFrame, syn: pd.DataFrame) -> dict:
         "real_duplicate_rate": round(float(np.mean(real_dcr == 0)), 4),
         "dcr_syn_median": round(float(np.median(syn_dcr)), 4),
         "dcr_real_median": round(real_median, 4),
-        "dcr_ratio": (
-            round(float(np.median(syn_dcr)) / real_median, 3) if real_median else np.nan
-        ),
+        "closer_than_real": round(float(np.mean(syn_dcr < real_median)), 4),
     }
 
 

@@ -66,7 +66,7 @@ in `data/synthetic_cache/` so each generator is trained once per dataset and see
 CTGAN, TVAE, TabDDPM and the vine copula are optional extras, e.g.
 `pip install -e ".[ctgan,tvae,tabddpm,vine]"`.  TabDDPM (Kotelnikov et al., 2023)
 is part of the package and needs only torch; it uses a GPU when one is available.
-It runs with the authors' published configuration for Adult on every dataset,
+It runs with the configuration its first author recommends for any dataset,
 and its model is checked against the [TabSyn](https://github.com/amazon-science/tabsyn)
 version of the authors' code in `tests/generators/test_tabddpm_parity.py`.
 

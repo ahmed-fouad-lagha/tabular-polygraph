@@ -12,7 +12,14 @@ torch = pytest.importorskip("torch")
 
 from tabular_polygraph.generators import TabDDPMGenerator  # noqa: E402
 
-TINY = {"steps": 20, "num_timesteps": 10, "d_layers": (16,), "dim_t": 16}
+# Fully specified, so the tests do not depend on the default hyperparameters.
+TINY = {
+    "steps": 20,
+    "num_timesteps": 10,
+    "d_layers": (16,),
+    "dim_t": 16,
+    "lr": 2e-3,
+}
 
 
 def _data(n=120):
@@ -77,16 +84,16 @@ def test_training_runs_the_step_budget_and_logs_losses():
     assert np.isfinite(gen.loss_values[["mloss", "gloss"]].to_numpy()).all()
 
 
-def test_defaults_are_the_authors_adult_configuration():
-    from tabular_polygraph.generators.tabddpm import AUTHORS_CONFIG
+def test_defaults_are_the_recommended_configuration():
+    from tabular_polygraph.generators.tabddpm import DEFAULT_HYPERPARAMETERS
 
-    assert AUTHORS_CONFIG == {
+    assert DEFAULT_HYPERPARAMETERS == {
         "steps": 30_000,
         "batch_size": 4096,
-        "lr": 0.0020099410620098234,
+        "lr": 0.0003442062504112041,
         "weight_decay": 0.0,
         "num_timesteps": 100,
-        "d_layers": (256, 1024, 1024, 1024, 1024, 256),
+        "d_layers": (512, 128),
         "dim_t": 128,
     }
     gen = TabDDPMGenerator()
@@ -98,26 +105,27 @@ def test_defaults_are_the_authors_adult_configuration():
         "num_timesteps": gen._num_timesteps,
         "d_layers": gen._d_layers,
         "dim_t": gen._dim_t,
-    } == AUTHORS_CONFIG
+    } == DEFAULT_HYPERPARAMETERS
 
 
-def test_authors_configuration_matches_their_file():
+def test_defaults_match_the_authors_abalone_file():
     """Checked against the authors' repository when it is in .references."""
     from pathlib import Path
 
     import tomllib
 
-    from tabular_polygraph.generators.tabddpm import AUTHORS_CONFIG
+    from tabular_polygraph.generators.tabddpm import DEFAULT_HYPERPARAMETERS
 
     path = (
         Path(__file__).parents[2]
-        / ".references/tab-ddpm/exp/adult/ddpm_cb_best/config.toml"
+        / ".references/tab-ddpm/exp/abalone/ddpm_cb_best/config.toml"
     )
     if not path.exists():
         pytest.skip("authors' repository not cloned")
     config = tomllib.loads(path.read_text())
     train = config["train"]["main"]
     assert config["train"]["T"]["normalization"] == "quantile"
+    assert config["model_params"]["is_y_cond"] is False
     assert config["diffusion_params"]["gaussian_loss_type"] == "mse"
     assert {
         "steps": train["steps"],
@@ -127,7 +135,7 @@ def test_authors_configuration_matches_their_file():
         "num_timesteps": config["diffusion_params"]["num_timesteps"],
         "d_layers": tuple(config["model_params"]["rtdl_params"]["d_layers"]),
         "dim_t": 128,  # MLPDiffusion's default; the file does not set it
-    } == AUTHORS_CONFIG
+    } == DEFAULT_HYPERPARAMETERS
 
 
 def test_denoiser_has_the_requested_layer_widths():
@@ -166,7 +174,7 @@ def test_learning_rate_decays_linearly_to_zero(monkeypatch):
         return original(self, *args, **kwargs)
 
     monkeypatch.setattr(torch.optim.AdamW, "step", record)
-    TabDDPMGenerator(**{**TINY, "steps": 10}, lr=1e-3).fit(_data())
+    TabDDPMGenerator(**{**TINY, "steps": 10, "lr": 1e-3}).fit(_data())
     np.testing.assert_allclose(
         seen, [1e-3 * (1 - max(s - 1, 0) / 10) for s in range(10)]
     )
