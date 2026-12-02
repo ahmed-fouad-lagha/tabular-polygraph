@@ -12,8 +12,14 @@ from . import register
 
 
 @register
-class KSTest(Metric):
-    name = "ks_test"
+class KSComplement(Metric):
+    """Per-column Kolmogorov-Smirnov complement, ``1 - D`` in [0, 1].
+
+    D is the two-sample KS statistic (as SDMetrics' ``KSComplement``).
+    Higher is better.
+    """
+
+    name = "ks_complement"
 
     def required_column_types(self) -> set[str]:
         return {"numeric"}

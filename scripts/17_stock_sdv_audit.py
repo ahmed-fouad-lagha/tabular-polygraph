@@ -111,7 +111,7 @@ def run_experiment(n_seeds: int, output_dir: Path):
                     "dataset": ds_id,
                     "generator": "sdv_gaussian_copula",
                     "seed": seed,
-                    "ks": agg.get("ks", np.nan),
+                    "ks_complement": agg["ks_complement"],
                     "alpha_precision": agg.get("alpha_precision", np.nan),
                     "beta_recall": agg.get("beta_recall", np.nan),
                     "hif_score": hif.get("hif_score", np.nan),
@@ -137,8 +137,8 @@ def run_experiment(n_seeds: int, output_dir: Path):
     summary = (
         df.groupby(["dataset", "generator"])
         .agg(
-            ks_mean=("ks", "mean"),
-            ks_sd=("ks", "std"),
+            ks_complement_mean=("ks_complement", "mean"),
+            ks_complement_sd=("ks_complement", "std"),
             alpha_mean=("alpha_precision", "mean"),
             alpha_sd=("alpha_precision", "std"),
             beta_mean=("beta_recall", "mean"),

@@ -54,11 +54,12 @@ def _resolve_columns(real: pd.DataFrame, column_types: set[str]) -> list[str]:
     return result
 
 
-_OLD_TO_NEW: dict[str, str] = {
+# Metric name -> report section.
+_SECTION_OF: dict[str, str] = {
     "moment_matching": "moment_matching",
-    "ks_test": "distribution_fit",
-    "tvd": "categorical_tvd",
-    "correlation": "joint",
+    "ks_complement": "distribution_fit",
+    "tv_complement": "categorical_fit",
+    "association_similarity": "joint",
     "alpha_beta": "coverage",
     "stylized_facts": "stylized_facts",
     "downstream": "downstream",
@@ -69,7 +70,7 @@ _OLD_TO_NEW: dict[str, str] = {
 def _build_summary(report: FidelityReport) -> Summary:
     mm = report.moment_matching
     ks = report.distribution_fit
-    tvd = report.categorical_tvd
+    tv = report.categorical_fit
     jt = report.joint
     cv = report.coverage
     lg = report.logical
@@ -81,13 +82,13 @@ def _build_summary(report: FidelityReport) -> Summary:
 
     return Summary(
         moment_matching_score=mm.mean if mm else 0.0,
-        ks_score=ks.mean if ks else 0.0,
-        tvd_score=tvd.mean if tvd else 0.0,
-        joint_score=jt.correlation_distance_score if jt else 0.0,
+        ks_complement=ks.mean if ks else 0.0,
+        tv_complement=tv.mean if tv else 0.0,
+        association_similarity=jt.association_similarity if jt else 0.0,
         alpha_precision=cv.alpha_precision if cv else None,
         beta_recall=cv.beta_recall if cv else None,
         authenticity=cv.authenticity if cv else None,
-        logic_score=lg.hif_score_pct if lg and lg.error is None else None,
+        hif_score=lg.hif_score if lg and lg.error is None else None,
         stylized_facts_score=stylized_mean,
         tstr_ratio=tstr_ratio,
         rows_real=0,
@@ -113,16 +114,16 @@ def _moment_matching(report: FidelityReport, result: dict) -> None:
     )
 
 
-def _categorical_tvd(report: FidelityReport, result: dict) -> None:
+def _categorical_fit(report: FidelityReport, result: dict) -> None:
     cols = result.get("column_scores", {})
-    report.categorical_tvd = PerColumnScore(
+    report.categorical_fit = PerColumnScore(
         columns=cols, mean=result.get("mean_score", 0.0)
     )
 
 
 def _joint(report: FidelityReport, result: dict) -> None:
     report.joint = JointScore(
-        correlation_distance_score=result.get("correlation_distance_score", 0.0),
+        association_similarity=result.get("association_similarity", 0.0),
         pairwise_deltas=result.get("pairwise_deltas", {}),
     )
 
@@ -138,6 +139,7 @@ def _coverage(report: FidelityReport, result: dict) -> None:
 def _stylized_facts(report: FidelityReport, result: dict) -> None:
     report.stylized_facts = StylizedFactsScore(
         per_column=result.get("per_column", {}),
+        correlation_rank_agreement=result.get("correlation_rank_agreement"),
         mean_score=result.get("mean_score"),
         columns_tested=result.get("columns_tested", 0),
         applicable=result.get("applicable", True),
@@ -163,15 +165,15 @@ def _logical(report: FidelityReport, result: dict) -> None:
         report.logical = LogicalScore(error=result["error"])
     else:
         report.logical = LogicalScore(
-            hif_score_pct=result.get("hif_score_pct", 0.0),
-            hif_violation_rate_pct=result.get("hif_violation_rate_pct", 0.0),
-            mean_penalty_pct=result.get("mean_penalty_pct", 0.0),
-            num_hif_violations=result.get("num_hif_violations", 0),
+            hif_score=result.get("hif_score", 0.0),
+            violation_rate=result.get("violation_rate", 0.0),
+            mean_penalty=result.get("mean_penalty", 0.0),
+            num_violations=result.get("num_violations", 0),
             validity_threshold=result.get("validity_threshold"),
             target_frr=result.get("target_frr"),
-            nic_violation_rate_pct=result.get("nic_violation_rate_pct", 0.0),
-            lse_violation_rate_pct=result.get("lse_violation_rate_pct", 0.0),
-            rule_violation_rate_pct=result.get("rule_violation_rate_pct", 0.0),
+            nic_violation_rate=result.get("nic_violation_rate", 0.0),
+            lse_violation_rate=result.get("lse_violation_rate", 0.0),
+            rule_violation_rate=result.get("rule_violation_rate", 0.0),
             num_rule_violations=result.get("num_rule_violations", 0),
             num_rules_mined=result.get("num_rules_mined", 0),
             columns_used=result.get("columns_used", []),
@@ -183,7 +185,7 @@ def _logical(report: FidelityReport, result: dict) -> None:
 _SCORE_HANDLERS = {
     "moment_matching": _moment_matching,
     "distribution_fit": _per_col,
-    "categorical_tvd": _categorical_tvd,
+    "categorical_fit": _categorical_fit,
     "joint": _joint,
     "coverage": _coverage,
     "stylized_facts": _stylized_facts,
@@ -389,7 +391,7 @@ class FidelityPipeline:
     def _assign_result(
         self, report: FidelityReport, metric_name: str, result: dict
     ) -> None:
-        section = _OLD_TO_NEW.get(metric_name)
+        section = _SECTION_OF.get(metric_name)
         if section is None:
             return
         handler = _SCORE_HANDLERS.get(section)

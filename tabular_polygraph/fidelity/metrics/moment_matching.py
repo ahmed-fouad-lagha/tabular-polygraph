@@ -17,6 +17,14 @@ from . import register
 
 @register
 class MomentMatching(Metric):
+    """Per-column agreement of the first four moments, in [0, 1].
+
+    ``1 - (0.40 e_mean + 0.35 e_std + 0.15 e_skew + 0.10 e_kurt)`` with
+    e_mean = |mu_s - mu_r| / sd_r, e_std = |sd_s - sd_r| / sd_r,
+    e_skew = |g1_s - g1_r| / (|g1_r| + 0.5), e_kurt = |g2_s - g2_r| / (|g2_r| + 1)
+    (Pearson kurtosis), each capped at 1.  A heuristic summary, not a test.
+    """
+
     name = "moment_matching"
 
     def required_column_types(self) -> set[str]:
@@ -60,17 +68,17 @@ class MomentMatching(Metric):
             kurt_err = min(abs(kurt_s - kurt_r) / (abs(kurt_r) + 1.0), 1.0)
 
             w = DEFAULT_MOMENT_WEIGHTS
-            score = 100.0 * (
+            score = (
                 1.0
                 - w[0] * mean_err
                 - w[1] * std_err
                 - w[2] * skew_err
                 - w[3] * kurt_err
             )
-            scores[col] = round(float(max(0.0, min(100.0, score))), 2)
+            scores[col] = round(float(max(0.0, min(1.0, score))), 4)
 
         return {"column_scores": scores, "mean_score": self._mean(scores)}
 
     @staticmethod
     def _mean(scores: dict[str, float]) -> float:
-        return round(float(np.mean(list(scores.values()))), 2) if scores else 0.0
+        return round(float(np.mean(list(scores.values()))), 4) if scores else 0.0

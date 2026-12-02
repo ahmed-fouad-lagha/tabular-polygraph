@@ -18,7 +18,7 @@ def test_fidelity_report_smoke():
     )
     assert "summary" in report
     assert "moment_matching_score" in report["summary"]
-    assert "logic_score" in report["summary"]
+    assert "hif_score" in report["summary"]
 
     formatted = format_report(report)
     assert "FIDELITY REPORT" in formatted
@@ -32,10 +32,10 @@ def test_format_report_with_errors():
         "summary": {
             "rows_real": 100,
             "rows_synthetic": 100,
-            "moment_matching_score": 90.0,
-            "ks_score": 90.0,
-            "joint_score": 90.0,
-            "logic_score": 90.0,
+            "moment_matching_score": 0.9,
+            "ks_complement": 0.9,
+            "association_similarity": 0.9,
+            "hif_score": 0.9,
             "elapsed_seconds": 1.5,
         },
         "logical": {"error": "Test error message"},
@@ -53,16 +53,16 @@ def test_format_report_with_rules():
         "summary": {
             "rows_real": 100,
             "rows_synthetic": 100,
-            "moment_matching_score": 90.0,
-            "ks_score": 90.0,
-            "joint_score": 90.0,
-            "logic_score": 90.0,
+            "moment_matching_score": 0.9,
+            "ks_complement": 0.9,
+            "association_similarity": 0.9,
+            "hif_score": 0.9,
             "elapsed_seconds": 1.5,
         },
         "logical": {
-            "hif_violation_rate_pct": 5.0,
-            "nic_violation_rate_pct": 2.0,
-            "rule_violation_rate_pct": 3.0,
+            "violation_rate": 0.05,
+            "nic_violation_rate": 0.02,
+            "rule_violation_rate": 0.03,
             "top_violated_rules": [
                 {
                     "antecedent_repr": "A=1",

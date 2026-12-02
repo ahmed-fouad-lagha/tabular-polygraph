@@ -10,8 +10,14 @@ from . import register
 
 
 @register
-class TVD(Metric):
-    name = "tvd"
+class TVComplement(Metric):
+    """Per-column total-variation complement, ``1 - TVD`` in [0, 1].
+
+    TVD = 0.5 * sum |p_real(c) - p_syn(c)| over the union of categories
+    (as SDMetrics' ``TVComplement``).  Higher is better.
+    """
+
+    name = "tv_complement"
 
     def required_column_types(self) -> set[str]:
         return {"categorical"}
@@ -34,11 +40,10 @@ class TVD(Metric):
             r_freq = r_raw.reindex(all_cats, fill_value=0.0)
             s_freq = s_raw.reindex(all_cats, fill_value=0.0)
             tvd = 0.5 * float((r_freq - s_freq).abs().sum())
-            score = max(0.0, min(100.0, (1.0 - tvd) * 100.0))
-            scores[col] = round(float(score), 2)
+            scores[col] = round(float(max(0.0, min(1.0, 1.0 - tvd))), 4)
 
         return {"column_scores": scores, "mean_score": self._mean(scores)}
 
     @staticmethod
     def _mean(scores: dict[str, float]) -> float:
-        return round(float(np.mean(list(scores.values()))), 2) if scores else 0.0
+        return round(float(np.mean(list(scores.values()))), 4) if scores else 0.0

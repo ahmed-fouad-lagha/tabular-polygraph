@@ -12,7 +12,7 @@ import pandas as pd
 
 from tabular_polygraph._utils import set_seed
 
-from .utils import C, _c, bar, err, header, info, ok, section, warn
+from .utils import C, _c, bar, err, header, info, ok, pct, section, warn
 
 
 def _prepare_generate_request(args):
@@ -192,27 +192,21 @@ def _print_generate_bars(report):
     if mm_cols:
         print(f"    {_c('Continuous (Moment matching)', C.GRAY)}")
         for col, score in mm_cols.items():
-            print(
-                f"    {col:<26}{bar(score)}  {_c(str(score) + '%', C.GREEN if score >= 90 else C.YELLOW)}"
-            )
+            print(f"    {col:<26}{bar(score)}  {pct(score)}")
         print()
 
     ks_cols = report.get("distribution_fit", {}).get("columns", {})
     if ks_cols:
-        print(f"    {_c('Continuous (KS distribution)', C.GRAY)}")
+        print(f"    {_c('Continuous (KS complement)', C.GRAY)}")
         for col, score in ks_cols.items():
-            print(
-                f"    {col:<26}{bar(score)}  {_c(str(score) + '%', C.GREEN if score >= 90 else C.YELLOW)}"
-            )
+            print(f"    {col:<26}{bar(score)}  {pct(score)}")
         print()
 
-    tvd_cols = report.get("categorical_tvd", {}).get("columns", {})
-    if tvd_cols:
-        print(f"    {_c('Categorical (TVD)', C.GRAY)}")
-        for col, score in tvd_cols.items():
-            print(
-                f"    {col:<26}{bar(score)}  {_c(str(score) + '%', C.GREEN if score >= 90 else C.YELLOW)}"
-            )
+    tv_cols = report.get("categorical_fit", {}).get("columns", {})
+    if tv_cols:
+        print(f"    {_c('Categorical (TV complement)', C.GRAY)}")
+        for col, score in tv_cols.items():
+            print(f"    {col:<26}{bar(score)}  {pct(score)}")
         print()
 
     ap = (report.get("coverage") or {}).get("alpha_precision")
@@ -231,19 +225,24 @@ def _print_generate_stylized(report):
     print()
     section("Stylized facts")
     if sf.get("applicable", True):
-        mean_score = sf.get("mean_score")
-        print(
-            f"    {_c('Mean score:', C.GRAY):<34}{_c(str(mean_score) + '%', C.GREEN) if mean_score else 'N/A'}"
-        )
+        print(f"    {_c('Mean score:', C.GRAY):<34}{pct(sf.get('mean_score'))}")
         print(f"    {_c('Columns tested:', C.GRAY):<34}{sf.get('columns_tested', 0)}")
-        per_col = sf.get("per_column", {})
-        for col, item in per_col.items():
-            tail = item.get("tail_integrity", "—")
-            conc = item.get("concentration_match", "—")
-            parity = item.get("predictive_parity", "—")
-            print(f"    {col:<26} tail={tail}%  conc={conc}%  parity={parity}%")
+        print(
+            f"    {_c('Correlation rank agreement:', C.GRAY):<34}"
+            f"{pct(sf.get('correlation_rank_agreement'))}"
+        )
+        for col, item in sf.get("per_column", {}).items():
+            print(
+                f"    {col:<26} tail={pct(item.get('tail_integrity'))}  "
+                f"conc={pct(item.get('concentration_match'))}"
+            )
     else:
         print(f"    {sf.get('note', 'Not evaluated.')}")
+
+
+def _rate(value) -> str:
+    """A rate in [0, 1] as a plain percentage (lower is better, no colour)."""
+    return "\u2014" if value is None else f"{100 * float(value):.1f}%"
 
 
 def _print_generate_logical(report):
@@ -257,16 +256,16 @@ def _print_generate_logical(report):
         return
 
     print(
-        f"    {_c('Unified violation rate ', C.GRAY):<28}{lg.get('hif_violation_rate_pct', '—')}%  ({lg.get('num_hif_violations', '—')} total violations)"
+        f"    {_c('Unified violation rate ', C.GRAY):<28}{_rate(lg.get('violation_rate'))}  ({lg.get('num_violations', '—')} total violations)"
     )
     print(
-        f"    {_c('LSE (Categorical) rate ', C.GRAY):<28}{lg.get('lse_violation_rate_pct', '—')}%"
+        f"    {_c('LSE (Categorical) rate ', C.GRAY):<28}{_rate(lg.get('lse_violation_rate'))}"
     )
     print(
-        f"    {_c('NIC (Continuous) rate  ', C.GRAY):<28}{lg.get('nic_violation_rate_pct', '—')}%"
+        f"    {_c('NIC (Continuous) rate  ', C.GRAY):<28}{_rate(lg.get('nic_violation_rate'))}"
     )
     print(
-        f"    {_c('Rule violation rate    ', C.GRAY):<28}{lg.get('rule_violation_rate_pct', '—')}%  ({lg.get('num_rule_violations', '—')} violations / {lg.get('num_rules_mined', '—')} rules mined)"
+        f"    {_c('Rule violation rate    ', C.GRAY):<28}{_rate(lg.get('rule_violation_rate'))}  ({lg.get('num_rule_violations', '—')} violations / {lg.get('num_rules_mined', '—')} rules mined)"
     )
     print(f"    {_c('Calibrated FRR target  ', C.GRAY):<28}{lg.get('target_frr', '—')}")
 
@@ -276,8 +275,10 @@ def _print_generate_joint(report):
     if not jt or "error" in jt:
         return
     section("Joint Fidelity")
-    score = jt.get("correlation_distance_score", 0.0)
-    print(f"    {_c('Correlation Distance Score ', C.GRAY):<34}{score:.2f}%")
+    print(
+        f"    {_c('Association similarity ', C.GRAY):<34}"
+        f"{pct(jt.get('association_similarity'))}"
+    )
     print()
 
 

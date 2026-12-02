@@ -159,7 +159,7 @@ def main() -> None:
         base_syn = generate(real, args.rows, seed, args.generator)
         base_syn = base_syn[real.columns.intersection(base_syn.columns).tolist()]
 
-        jcd_clean = aggregate_metrics(real, base_syn)["jcd"]
+        assoc_clean = aggregate_metrics(real, base_syn)["association_similarity"]
 
         for level in levels:
             rng = np.random.default_rng(seed * 1000 + int(round(level * 1000)))
@@ -186,25 +186,33 @@ def main() -> None:
                     "corruption_level": float(level),
                     "hif_score": hif["hif_score"],
                     "hif_violation_rate": hif["violation_rate"],
-                    "jcd": agg["jcd"],
-                    "mm": agg["mm"],
-                    "ks": agg["ks"],
+                    "association_similarity": agg["association_similarity"],
+                    "moment_matching": agg["moment_matching"],
+                    "ks_complement": agg["ks_complement"],
                     "rule_violation_rate": hif["rule_violation_rate"],
                     "recall": recall,
-                    "jcd_delta": round(float(agg["jcd"] - jcd_clean), 2),
+                    "association_similarity_delta": round(
+                        float(agg["association_similarity"] - assoc_clean), 4
+                    ),
                 }
             )
             print(
                 f"  level={level:>4.2f} | hif={hif['hif_score']:.4f} | "
-                f"jcd={agg['jcd']:.2f} (d={float(agg['jcd'] - jcd_clean):+.2f}) | "
-                f"mm={agg['mm']:.2f} | ks={agg['ks']:.2f}",
+                f"assoc={agg['association_similarity']:.4f} "
+                f"(d={float(agg['association_similarity'] - assoc_clean):+.4f}) | "
+                f"mm={agg['moment_matching']:.4f} | ks={agg['ks_complement']:.4f}",
                 flush=True,
             )
 
     results = pd.DataFrame(rows).sort_values(["seed", "corruption_level"])
 
     # Monotonicity per metric (Spearman with corruption level)
-    metric_cols = ["hif_score", "jcd", "mm", "ks"]
+    metric_cols = [
+        "hif_score",
+        "association_similarity",
+        "moment_matching",
+        "ks_complement",
+    ]
     mono: dict[str, list[float]] = {}
     for metric in metric_cols:
         rhos = []
@@ -219,7 +227,7 @@ def main() -> None:
     print("\n" + "-" * 72)
     print("Monotonicity (Spearman rho with corruption level, mean over seeds)")
     for metric in metric_cols:
-        print(f"  {metric:<10} rho = {np.mean(mono[metric]):+.3f}")
+        print(f"  {metric:<24} rho = {np.mean(mono[metric]):+.3f}")
     print("-" * 72)
 
     csv_path = out_dir / f"hif_calibration_{args.strategy}_{args.dataset}.csv"

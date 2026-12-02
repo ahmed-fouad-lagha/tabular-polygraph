@@ -18,5 +18,5 @@ def test_hif_metric_basic():
     metric = HIFMetric(config=config)
     assert metric.validate(real, syn) is None
     res = metric.compute(real, syn, real.columns.tolist())
-    assert "hif_score_pct" in res
-    assert res["hif_score_pct"] is not None
+    assert "hif_score" in res
+    assert res["hif_score"] is not None

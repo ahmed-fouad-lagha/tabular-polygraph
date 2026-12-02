@@ -20,10 +20,10 @@ from tabular_polygraph.dataset import load_dataset
 from tabular_polygraph.fidelity.hif.orchestrator import hif_score
 from tabular_polygraph.fidelity.hif.rules import rule_violation_score
 from tabular_polygraph.fidelity.metrics.alpha_beta import AlphaBeta
-from tabular_polygraph.fidelity.metrics.correlation import Correlation
-from tabular_polygraph.fidelity.metrics.ks import KSTest
+from tabular_polygraph.fidelity.metrics.correlation import AssociationSimilarity
+from tabular_polygraph.fidelity.metrics.ks import KSComplement
 from tabular_polygraph.fidelity.metrics.moment_matching import MomentMatching
-from tabular_polygraph.fidelity.metrics.tvd import TVD
+from tabular_polygraph.fidelity.metrics.tvd import TVComplement
 from tabular_polygraph.generators import (
     CTGANGenerator,
     GaussianCopulaGenerator,
@@ -652,36 +652,35 @@ def split_real_for_utility(
 def aggregate_metrics(
     real: pd.DataFrame, synthetic: pd.DataFrame, seed: int = 42
 ) -> dict:
-    """JCD, mean moment-matching, mean KS, mean TVD from the current metric classes."""
-    columns = real.columns.intersection(synthetic.columns).tolist()
-    out: dict = {"jcd": np.nan, "mm": np.nan, "ks": np.nan, "tvd": np.nan}
+    """Cohort-level fidelity scores, each in [0, 1] (higher is better).
 
-    try:
-        res = Correlation().compute(real, synthetic, columns)
-        out["jcd"] = res.get("correlation_distance_score", np.nan)
-    except Exception:
-        pass
-    try:
-        num_cols = [c for c in columns if pd.api.types.is_numeric_dtype(real[c])]
-        if num_cols:
-            res = MomentMatching().compute(real, synthetic, num_cols)
-            out["mm"] = res.get("mean_score", np.nan)
-            res = KSTest().compute(real, synthetic, num_cols)
-            out["ks"] = res.get("mean_score", np.nan)
-    except Exception:
-        pass
-    try:
-        cat_cols = [c for c in columns if not pd.api.types.is_numeric_dtype(real[c])]
-        if cat_cols:
-            res = TVD().compute(real, synthetic, cat_cols)
-            out["tvd"] = res.get("mean_score", np.nan)
-    except Exception:
-        pass
-    try:
-        res = AlphaBeta(random_state=seed).compute(real, synthetic, columns)
-        out["alpha_precision"] = res.get("alpha_precision", np.nan)
-        out["beta_recall"] = res.get("beta_recall", np.nan)
-        out["authenticity"] = res.get("authenticity", np.nan)
-    except Exception:
-        pass
+    Keys: association_similarity, moment_matching, ks_complement (numeric
+    columns), tv_complement (categorical columns), alpha_precision,
+    beta_recall, authenticity.  A score that does not apply (e.g. no
+    categorical columns) is NaN; metric errors propagate.
+    """
+    columns = real.columns.intersection(synthetic.columns).tolist()
+    num_cols = [c for c in columns if pd.api.types.is_numeric_dtype(real[c])]
+    cat_cols = [c for c in columns if c not in num_cols]
+    out: dict = dict.fromkeys(
+        ("moment_matching", "ks_complement", "tv_complement"), np.nan
+    )
+    out["association_similarity"] = AssociationSimilarity().compute(
+        real, synthetic, columns
+    )["association_similarity"]
+    if num_cols:
+        out["moment_matching"] = MomentMatching().compute(real, synthetic, num_cols)[
+            "mean_score"
+        ]
+        out["ks_complement"] = KSComplement().compute(real, synthetic, num_cols)[
+            "mean_score"
+        ]
+    if cat_cols:
+        out["tv_complement"] = TVComplement().compute(real, synthetic, cat_cols)[
+            "mean_score"
+        ]
+    coverage = AlphaBeta(random_state=seed).compute(real, synthetic, columns)
+    for key in ("alpha_precision", "beta_recall", "authenticity"):
+        value = coverage.get(key)
+        out[key] = np.nan if value is None else value
     return out

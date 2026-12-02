@@ -36,24 +36,16 @@ class HIFMetric(Metric):
             progress_callback=self._config.progress_callback,
         )
 
-        logical_validity = round(float(result["hif_score"] * 100.0), 2)
-
         return {
-            "hif_score_pct": logical_validity,
-            "hif_violation_rate_pct": round(float(result["violation_rate"] * 100.0), 2),
-            "mean_penalty_pct": round(float(result["mean_penalty"] * 100.0), 2),
-            "num_hif_violations": int(result["num_violations"]),
+            "hif_score": float(result["hif_score"]),
+            "violation_rate": float(result["violation_rate"]),
+            "mean_penalty": float(result["mean_penalty"]),
+            "num_violations": int(result["num_violations"]),
             "validity_threshold": result.get("validity_threshold"),
             "target_frr": result.get("target_frr"),
-            "nic_violation_rate_pct": round(
-                float(result.get("nic_violation_rate", 0) * 100.0), 2
-            ),
-            "lse_violation_rate_pct": round(
-                float(result.get("lse_violation_rate", 0) * 100.0), 2
-            ),
-            "rule_violation_rate_pct": round(
-                float(result.get("rule_violation_rate", 0) * 100.0), 2
-            ),
+            "lse_violation_rate": float(result.get("lse_violation_rate", 0.0)),
+            "nic_violation_rate": float(result.get("nic_violation_rate", 0.0)),
+            "rule_violation_rate": float(result.get("rule_violation_rate", 0.0)),
             "num_rule_violations": int(result.get("num_rule_violations", 0)),
             "num_rules_mined": int(result["num_rules_mined"]),
             "columns_used": result["columns_used"],

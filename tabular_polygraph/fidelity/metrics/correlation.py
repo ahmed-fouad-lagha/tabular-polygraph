@@ -90,8 +90,18 @@ def _association_matrix(df: pd.DataFrame, is_num: dict[str, bool]) -> np.ndarray
 
 
 @register
-class Correlation(Metric):
-    name = "correlation"
+class AssociationSimilarity(Metric):
+    """Similarity of pairwise association matrices, in [0, 1].
+
+    Pairwise associations are Spearman's rho for numeric pairs (range
+    [-1, 1]), bias-corrected Cramer's V for categorical pairs and the
+    correlation ratio eta for mixed pairs (range [0, 1]).  With
+    Delta_ij = |A_real - A_syn| and m_ij the largest possible difference for
+    that pair type (2 for Spearman, 1 otherwise), the score is
+    ``1 - sqrt(mean_{i<j} (Delta_ij / m_ij)^2)``.  Higher is better.
+    """
+
+    name = "association_similarity"
 
     def required_column_types(self) -> set[str]:
         return {"all"}
@@ -100,15 +110,17 @@ class Correlation(Metric):
         self, real: pd.DataFrame, synthetic: pd.DataFrame, columns: list[str]
     ) -> dict:
         if len(columns) < DEFAULT_JOINT_MIN_COLS:
-            return {"correlation_distance_score": 100.0, "pairwise_deltas": {}}
+            return {"association_similarity": 1.0, "pairwise_deltas": {}}
 
         is_num = {c: pd.api.types.is_numeric_dtype(real[c]) for c in columns}
         R_real = _association_matrix(real[columns], is_num)
         R_syn = _association_matrix(synthetic[columns], is_num)
 
-        max_possible = 2.0 * np.sqrt(len(columns) * (len(columns) - 1))
-        dist = np.linalg.norm(R_real - R_syn, "fro")
-        score = max(0.0, 1 - float(dist) / max(float(max_possible), 1e-8)) * 100
+        num = np.array([is_num[c] for c in columns])
+        max_diff = np.where(np.outer(num, num), 2.0, 1.0)
+        upper = np.triu_indices(len(columns), k=1)
+        rel = (np.abs(R_real - R_syn) / max_diff)[upper]
+        score = max(0.0, 1.0 - float(np.sqrt(np.mean(rel**2))))
 
         pairwise = {}
         for i, ca in enumerate(columns):
@@ -119,6 +131,6 @@ class Correlation(Metric):
                 pairwise[f"{ca} \u00d7 {cb}"] = delta
 
         return {
-            "correlation_distance_score": round(float(score), 2),
+            "association_similarity": round(float(score), 4),
             "pairwise_deltas": pairwise,
         }
