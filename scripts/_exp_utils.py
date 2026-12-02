@@ -85,7 +85,7 @@ EPOCH_GENERATORS = {"ctgan", "tvae"}
 #   4 x 1024, lr 1e-3 (chosen):               0.0983 / 0.0419
 #   4 x 1024, lr 4.7e-4:                      0.1046 / 0.0431
 # (the last is the original TabDDPM's CatBoost-tuned config for UCI credit).
-# ``scripts/kaggle_tabddpm.py pull`` reports the same diagnostics per cohort.
+# Script 24 re-runs the comparison with the same diagnostics (convergence_diagnostics).
 GENERATOR_SETTINGS: dict[str, dict] = {
     "tabddpm": {
         "steps": 30_000,
@@ -98,7 +98,7 @@ GENERATOR_SETTINGS: dict[str, dict] = {
     },
 }
 
-# Candidate TabDDPM configurations (``kaggle_tabddpm.py compare``, script 24): overrides on top of
+# Candidate TabDDPM configurations (script 24): overrides on top of
 # GENERATOR_SETTINGS["tabddpm"].  Chosen by convergence diagnostics only,
 # never by HIF.  Weight decay 0 and T = 100 follow the original TabDDPM
 # implementation's tuned configurations for small datasets.
