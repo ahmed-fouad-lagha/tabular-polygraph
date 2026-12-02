@@ -31,7 +31,7 @@ from tabular_polygraph.generators import (
     TVAEGenerator,
     VineCopulaGenerator,
 )
-from tabular_polygraph.generators.tabddpm import TABSYN_CONFIG
+from tabular_polygraph.generators.tabddpm import AUTHORS_CONFIG
 
 GENERATORS = {
     "gaussian": GaussianCopulaGenerator,
@@ -74,10 +74,10 @@ IDENTITY_DATASETS: tuple[str, ...] = ("online_purchases", "supermarket_sales")
 # ``steps`` setting (gradient steps).
 EPOCH_GENERATORS = {"ctgan", "tvae"}
 # Fixed generator settings; part of the synthetic-cache key.  TabDDPM runs
-# with the single configuration TabSyn (Zhang et al., ICLR 2024) uses on every
-# dataset (``TABSYN_CONFIG``); it is not tuned on our data.  Script 24 checks
-# that it converges.
-GENERATOR_SETTINGS: dict[str, dict] = {"tabddpm": dict(TABSYN_CONFIG)}
+# with its authors' published configuration for Adult on every dataset
+# (``AUTHORS_CONFIG``); it is not tuned on our data.  Script 24 checks that it
+# converges.
+GENERATOR_SETTINGS: dict[str, dict] = {"tabddpm": dict(AUTHORS_CONFIG)}
 
 # CTGAN/TVAE training budget (the CTGAN/SDV default).  Loss traces are written
 # next to the cached samples so convergence can be checked.
