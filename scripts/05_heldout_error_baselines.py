@@ -4,8 +4,8 @@ false-rejection rate.
 
 Per seed the real sample is split into model rows (60%), calibration rows
 (20%) and evaluation rows (20%).  HIF and every baseline (``_baselines``:
-Isolation Forest, LOF, Gaussian mixture, FRaC, Data-SUITE, the rule checks of
-Long et al.) are fitted on the model rows and calibrated on the same
+Isolation Forest, LOF, Gaussian mixture, FRaC, ALSO, Data-SUITE, the rule
+checks of Long et al.) are fitted on the model rows and calibrated on the same
 calibration rows, so all flag at ``TARGET_FRR`` of genuine rows; nothing is
 told the corruption rate.
 
@@ -48,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _baselines import (
+    ALSODetector,
     CalibratedDetector,
     DataSuiteDetector,
     FRaCDetector,
@@ -77,6 +78,7 @@ def baselines(dataset: str, seed: int) -> dict[str, object]:
         "LOF": LOFDetector(),
         "GMM": GMMDetector(seed=seed),
         "FRaC": FRaCDetector(seed=seed),
+        "ALSO": ALSODetector(seed=seed),
         "Data-SUITE (uncertainty)": DataSuiteDetector("uncertainty", seed=seed),
         "Data-SUITE (inconsistency)": DataSuiteDetector("inconsistency", seed=seed),
         "Long et al. rules": LongRulesDetector.for_dataset(dataset),
