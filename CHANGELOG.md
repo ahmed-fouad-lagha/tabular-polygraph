@@ -59,6 +59,11 @@
   copula data where the definition gives 0.05-0.48; 0.37-0.52 for a fully
   collapsed generator, now ~0).  `alpha_beta_scores` matches synthcity's
   `AlphaPrecision.metrics` to 1e-6 on identical inputs.
+- Authenticity follows Alaa et al. (2022): a synthetic row is authentic if it
+  is farther from its nearest real row than that row is from its own nearest
+  real neighbour.  The previous version compared against the nearest
+  *synthetic* row, so a generator copying its training data scored ~1; it now
+  scores 0 (copula data: 0.84-0.97).
 
 ### API
 - `hif_score` returns `row_flags`, `row_validity`, `row_attribution`,

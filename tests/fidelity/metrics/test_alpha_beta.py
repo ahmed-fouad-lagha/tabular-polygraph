@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from tabular_polygraph.fidelity.metrics.alpha_beta import AlphaBeta, _encode
 
@@ -90,3 +91,30 @@ def test_beta_requires_nearest_neighbour_condition():
     X = _cloud(400, 5)
     _, beta = alpha_beta_scores(X, _cloud(400, 6, shift=50.0))
     assert beta < 0.05
+
+
+def test_authenticity_hand_computed():
+    from tabular_polygraph.fidelity.metrics.alpha_beta import authenticity_score
+
+    X = np.array([[0.0], [1.0], [10.0]])  # nearest-real gaps: 1, 1, 9
+    S = np.array([[0.0], [0.4], [3.0]])
+    # 0.0 -> x*=0 (gap 1): d=0   -> not authentic
+    # 0.4 -> x*=0 (gap 1): d=0.4 -> not authentic
+    # 3.0 -> x*=1 (gap 1): d=2   -> authentic
+    assert authenticity_score(X, S) == pytest.approx(1 / 3)
+
+
+def test_memorising_generator_is_not_authentic():
+    from tabular_polygraph.fidelity.metrics.alpha_beta import authenticity_score
+
+    X = _cloud(400, 7)
+    copy = X[np.random.default_rng(8).permutation(len(X))]
+    assert authenticity_score(X, copy) == 0.0
+
+
+def test_fresh_draws_are_mostly_authentic_and_far_ones_fully():
+    from tabular_polygraph.fidelity.metrics.alpha_beta import authenticity_score
+
+    X = _cloud(400, 9)
+    assert authenticity_score(X, _cloud(400, 10)) > 0.4
+    assert authenticity_score(X, _cloud(400, 11, shift=50.0)) == 1.0
