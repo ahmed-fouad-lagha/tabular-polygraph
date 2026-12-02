@@ -1,21 +1,48 @@
 """TabDDPM model: Gaussian diffusion for numeric features and multinomial
 diffusion for categorical features (Kotelnikov et al., ICML 2023).
 
-Ported from synthcity 0.2.12 (https://github.com/vanderschaarlab/synthcity;
-``synthcity.plugins.core.models.tabular_ddpm`` and ``...models.mlp``),
-licensed under the Apache License, Version 2.0 (see LICENSE).
-synthcity's code is itself
-based on yandex-research/tab-ddpm, openai/guided-diffusion and
-ehoogeboom/multinomial_diffusion.  The diffusion core of synthcity 0.2.12 and
-of its fork ``tabeval`` 2026.10.15 is identical.
+Reference implementation: the TabDDPM baseline of TabSyn (Zhang et al., ICLR
+2024; https://github.com/amazon-science/tabsyn at commit cb5ac0f,
+``baselines/tabddpm/models``, Apache License 2.0), which is the authors' code
+(https://github.com/yandex-research/tab-ddpm, MIT License, Copyright (c) 2022
+Akim Kotelnikov) with label conditioning removed.  The authors' code builds on
+openai/guided-diffusion and ehoogeboom/multinomial_diffusion.  This port was
+first written from synthcity 0.2.12 (Apache License 2.0), whose diffusion core
+is the same code; ``tests/generators/test_tabddpm_parity.py`` checks it
+against the TabSyn implementation.
 
 Only the configuration TabDDPM uses is kept: MSE loss on the predicted noise
 (``eps`` parametrisation), ``x0`` parametrisation and the ``vb_stochastic``
 loss for the multinomial part, uniform timestep sampling, the cosine
-schedule, and ancestral sampling.  Unused synthcity paths (KL Gaussian loss,
-``vb_all``, importance sampling, DDIM, ELBO evaluation, label conditioning,
-tabnet) are omitted.  The numerical code of what remains is unchanged.
+schedule, ancestral sampling, and the MLP denoiser (``MLPDiffusion``).
+Unused paths (KL Gaussian loss, ``vb_all``, importance sampling, DDIM, ELBO
+evaluation, label conditioning, the ResNet denoiser) are omitted.  The
+numerical code of what remains is unchanged.
 """
+
+# Notice of yandex-research/tab-ddpm, from which this code derives:
+#
+# MIT License
+#
+# Copyright (c) 2022 Akim Kotelnikov
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
 
 from __future__ import annotations
 
@@ -26,7 +53,7 @@ import torch
 import torch.nn.functional as F
 from torch import Tensor, nn
 
-# --- utilities (synthcity tabular_ddpm/utils.py) ---------------------------
+# --- utilities (models/utils.py) -------------------------------------------
 
 
 def sum_except_batch(x: Tensor, num_dims: int = 1) -> Tensor:
@@ -107,7 +134,7 @@ def cosine_beta_schedule(num_timesteps: int) -> np.ndarray:
     )
 
 
-# --- denoising network (synthcity tabular_ddpm/modules.py, models/mlp.py) ---
+# --- denoising network (models/modules.py: timestep_embedding, MLP, MLPDiffusion)
 
 
 class TimeStepEmbedding(nn.Module):
@@ -130,36 +157,36 @@ class TimeStepEmbedding(nn.Module):
         return self.fc(torch.cat([torch.cos(args), torch.sin(args)], dim=-1))
 
 
-def mlp(
-    n_units_in: int, n_units_out: int, n_layers_hidden: int, n_units_hidden: int
-) -> nn.Sequential:
-    """synthcity ``MLP`` as TabDDPM builds it: ReLU hidden layers, no dropout,
-    no batch norm, linear output."""
+def mlp(n_units_in: int, d_layers: tuple[int, ...], n_units_out: int) -> nn.Sequential:
+    """rtdl ``MLP.make_baseline`` without dropout: a Linear-ReLU block per
+    entry of ``d_layers``, then a linear head."""
+    if not d_layers:
+        raise ValueError("d_layers must name at least one hidden layer")
+    if len(d_layers) > 2 and len(set(d_layers[1:-1])) != 1:
+        raise ValueError(f"middle layers of d_layers must be equal, got {d_layers}")
     layers: list[nn.Module] = []
     width = n_units_in
-    for _ in range(n_layers_hidden):
-        layers += [nn.Linear(width, n_units_hidden), nn.ReLU()]
-        width = n_units_hidden
+    for units in d_layers:
+        layers += [nn.Linear(width, units), nn.ReLU()]
+        width = units
     layers.append(nn.Linear(width, n_units_out))
     return nn.Sequential(*layers)
 
 
 class DiffusionModel(nn.Module):
-    """Denoiser: ``mlp(proj(x) + time_emb(t))``."""
+    """Denoiser (``MLPDiffusion``): ``mlp(proj(x) + time_emb(t))``."""
 
-    def __init__(
-        self, dim_in: int, dim_emb: int, n_layers_hidden: int, n_units_hidden: int
-    ) -> None:
+    def __init__(self, dim_in: int, dim_t: int, d_layers: tuple[int, ...]) -> None:
         super().__init__()
-        self.proj = nn.Linear(dim_in, dim_emb)
-        self.time_emb = TimeStepEmbedding(dim_emb)
-        self.model = mlp(dim_emb, dim_in, n_layers_hidden, n_units_hidden)
+        self.proj = nn.Linear(dim_in, dim_t)
+        self.time_emb = TimeStepEmbedding(dim_t)
+        self.model = mlp(dim_t, tuple(d_layers), dim_in)
 
     def forward(self, x: Tensor, t: Tensor) -> Tensor:
         return self.model(self.proj(x) + self.time_emb(t))
 
 
-# --- Gaussian-multinomial diffusion (tabular_ddpm/gaussian_multinomial_...) --
+# --- Gaussian-multinomial diffusion (models/gaussian_multinomial_distribution.py)
 
 
 class GaussianMultinomialDiffusion(nn.Module):
@@ -174,10 +201,9 @@ class GaussianMultinomialDiffusion(nn.Module):
         *,
         num_numerical_features: int,
         num_categorical_features: tuple | list,
-        n_layers_hidden: int,
-        n_units_hidden: int,
+        d_layers: tuple[int, ...],
+        dim_t: int,
         num_timesteps: int = 1000,
-        dim_emb: int = 128,
         device: torch.device | str = "cpu",
     ) -> None:
         super().__init__()
@@ -197,9 +223,7 @@ class GaussianMultinomialDiffusion(nn.Module):
             self.slices_for_classes.append(np.arange(offsets[i - 1], offsets[i]))
         self.offsets = torch.from_numpy(np.append([0], offsets)).to(device).long()
 
-        self.denoise_fn = DiffusionModel(
-            self.dim_input, dim_emb, n_layers_hidden, n_units_hidden
-        )
+        self.denoise_fn = DiffusionModel(self.dim_input, dim_t, d_layers)
         self.num_timesteps = num_timesteps
 
         alphas = torch.tensor(
@@ -444,7 +468,9 @@ class GaussianMultinomialDiffusion(nn.Module):
             z_cat = ohe_to_categories(torch.exp(log_z).round(), self.num_classes)
         return torch.cat([z_norm, z_cat], dim=1).cpu()
 
-    def sample_all(self, num_samples: int, max_batch_size: int = 2000) -> Tensor:
+    def sample_all(self, num_samples: int, max_batch_size: int = 10_000) -> Tensor:
+        """``num_samples`` rows in chunks of at most ``max_batch_size`` (the
+        TabSyn configuration's sampling batch)."""
         indices = [*range(0, num_samples, max_batch_size), num_samples]
         samples = []
         for b in np.diff(indices):

@@ -66,8 +66,9 @@ in `data/synthetic_cache/` so each generator is trained once per dataset and see
 CTGAN, TVAE, TabDDPM and the vine copula are optional extras, e.g.
 `pip install -e ".[ctgan,tvae,tabddpm,vine]"`.  TabDDPM (Kotelnikov et al., 2023)
 is part of the package and needs only torch; it uses a GPU when one is available.
-Its model is ported from [synthcity](https://github.com/vanderschaarlab/synthcity)
-0.2.12 (Apache-2.0) and checked against it in
+It runs with the single configuration the [TabSyn](https://github.com/amazon-science/tabsyn)
+benchmark (Zhang et al., 2024) uses for TabDDPM on every dataset, and its model is
+checked against TabSyn's implementation (the authors' code) in
 `tests/generators/test_tabddpm_parity.py`.
 
 ## Quick Start

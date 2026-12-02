@@ -4,19 +4,26 @@ tabular_polygraph.generators.tabddpm
 TabDDPM (Kotelnikov et al., ICML 2023): Gaussian diffusion on quantile-
 normalised numeric columns and multinomial diffusion on categorical columns.
 
-The model is in ``_tabddpm_model`` (ported from synthcity 0.2.12, Apache-2.0).
-Data handling and the training loop follow the original implementation
-(yandex-research/tab-ddpm):
+The model is in ``_tabddpm_model``, checked against the reference
+implementation: the TabDDPM baseline of TabSyn (Zhang et al., ICLR 2024),
+which is the authors' code (yandex-research/tab-ddpm) without label
+conditioning.  Data handling and the training loop follow that code:
 
 * column types are declared, not inferred: non-numeric (and boolean) columns
   are categorical and always use multinomial diffusion;
 * numeric columns use ``QuantileTransformer(output_distribution="normal")``
   with ``n_quantiles = max(min(n // 30, 1000), 10)``;
 * training runs ``steps`` gradient steps of AdamW over batches reshuffled each
-  epoch, with the learning rate decayed linearly to 0 over the steps;
+  epoch (a batch larger than the table is the whole table), with the learning
+  rate decayed linearly to 0 over the steps; sampling uses the final weights
+  (the reference keeps an EMA copy but does not sample from it);
 * after sampling, numeric columns whose training values are integers with at
   most 32 distinct values are snapped to the nearest training value
-  (``round_columns``).
+  (``round_columns`` of the authors' ``scripts/sample.py``).
+
+The default hyperparameters are ``TABSYN_CONFIG``: the single configuration
+TabSyn uses for TabDDPM on every dataset (``baselines/tabddpm/configs``), so
+TabDDPM is run as published rather than tuned on our data.
 
 Generation is unconditional (no label conditioning).  All randomness runs in a
 forked torch RNG seeded with the generator's seed, so the global RNG state is
@@ -39,6 +46,19 @@ from .base import BaseGenerator
 # values are snapped to the nearest training value after sampling.
 ROUND_COLUMNS_MAX_UNIQUE = 32
 
+# TabSyn's TabDDPM configuration (amazon-science/tabsyn at cb5ac0f,
+# baselines/tabddpm/configs/*.toml): the same on every dataset except a weight
+# decay of 5e-4 on Adult; this is the shared value.
+TABSYN_CONFIG: dict[str, Any] = {
+    "steps": 100_000,
+    "batch_size": 4096,
+    "lr": 0.001809824563637657,
+    "weight_decay": 0.0,
+    "num_timesteps": 1000,
+    "d_layers": (1024, 2048, 2048, 1024),
+    "dim_t": 1024,
+}
+
 
 def _is_categorical(col: pd.Series) -> bool:
     return not pd.api.types.is_numeric_dtype(col) or pd.api.types.is_bool_dtype(col)
@@ -49,21 +69,23 @@ class TabDDPMGenerator(BaseGenerator):
 
     Parameters
     ----------
+    Defaults are ``TABSYN_CONFIG``.
+
     steps
-        Number of gradient steps (default 30,000, as in the TabDDPM paper).
+        Number of gradient steps.
     batch_size
-        Training batch size (default 1024).
+        Training batch size.
     lr
-        Initial AdamW learning rate, decayed linearly to 0 (default 0.002).
+        Initial AdamW learning rate, decayed linearly to 0.
     weight_decay
-        AdamW weight decay (default 1e-4, synthcity's; the original
-        implementation's tuned configurations use 0).
+        AdamW weight decay.
     num_timesteps
-        Number of diffusion steps T (default 1000).
-    hidden_layers, hidden_units
-        Denoising MLP size (default 3 layers of 256 units).
-    dim_embed
-        Width of the input projection and timestep embedding (default 128).
+        Number of diffusion steps T.
+    d_layers
+        Widths of the denoising MLP's hidden layers (rtdl ``MLP``: the middle
+        layers must be equal).
+    dim_t
+        Width of the input projection and timestep embedding.
     device
         Torch device; default ``cuda`` when available, else ``cpu``.
     seed
@@ -72,14 +94,13 @@ class TabDDPMGenerator(BaseGenerator):
 
     def _init(
         self,
-        steps: int = 30_000,
-        batch_size: int = 1024,
-        lr: float = 0.002,
-        weight_decay: float = 1e-4,
-        num_timesteps: int = 1000,
-        hidden_layers: int = 3,
-        hidden_units: int = 256,
-        dim_embed: int = 128,
+        steps: int = TABSYN_CONFIG["steps"],
+        batch_size: int = TABSYN_CONFIG["batch_size"],
+        lr: float = TABSYN_CONFIG["lr"],
+        weight_decay: float = TABSYN_CONFIG["weight_decay"],
+        num_timesteps: int = TABSYN_CONFIG["num_timesteps"],
+        d_layers: tuple[int, ...] = TABSYN_CONFIG["d_layers"],
+        dim_t: int = TABSYN_CONFIG["dim_t"],
         device: str | None = None,
         seed: int = 0,
         verbose: bool = False,
@@ -92,9 +113,8 @@ class TabDDPMGenerator(BaseGenerator):
         self._lr = lr
         self._weight_decay = weight_decay
         self._num_timesteps = num_timesteps
-        self._hidden_layers = hidden_layers
-        self._hidden_units = hidden_units
-        self._dim_embed = dim_embed
+        self._d_layers = tuple(int(u) for u in d_layers)
+        self._dim_t = dim_t
         self._device_name = device
         self._seed = seed
         self._numeric: list[str] = []
@@ -208,10 +228,9 @@ class TabDDPMGenerator(BaseGenerator):
             self._model = GaussianMultinomialDiffusion(
                 num_numerical_features=len(self._numeric),
                 num_categorical_features=category_sizes,
-                n_layers_hidden=self._hidden_layers,
-                n_units_hidden=self._hidden_units,
+                d_layers=self._d_layers,
+                dim_t=self._dim_t,
                 num_timesteps=self._num_timesteps,
-                dim_emb=self._dim_embed,
                 device=device,
             ).to(device)
             self.loss_values = self._train(x)

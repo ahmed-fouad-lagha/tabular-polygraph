@@ -1,10 +1,11 @@
-"""The TabDDPM port reproduces synthcity 0.2.12.
+"""The TabDDPM port reproduces the reference implementation.
 
-``tests/fixtures/tabddpm_synthcity.npz`` holds synthcity's denoiser weights,
-fixed inputs and its outputs (see ``make_tabddpm_reference.py``).  Loading the
-same weights into the port must give the same outputs: every diffusion
-function to float tolerance, and the seeded training loss and ancestral
-sample exactly as far as torch's CPU random streams agree.
+``tests/fixtures/tabddpm_reference.npz`` holds the denoiser weights, fixed
+inputs and outputs of TabSyn's TabDDPM baseline (the authors' code; see
+``make_tabddpm_reference.py``), with an ``MLPDiffusion`` of unequal layer
+widths.  Loading the same weights into the port must give the same outputs:
+every diffusion function to float tolerance, and the seeded training loss and
+ancestral sample exactly as far as torch's CPU random streams agree.
 """
 
 from pathlib import Path
@@ -19,27 +20,24 @@ from tabular_polygraph.generators._tabddpm_model import (  # noqa: E402
     index_to_log_onehot,
 )
 
-REF = np.load(Path(__file__).parents[1] / "fixtures" / "tabddpm_synthcity.npz")
-CATEGORIES = [3, 4]
+REF = np.load(Path(__file__).parents[1] / "fixtures" / "tabddpm_reference.npz")
+CATEGORIES = REF["categories"]
+N_NUM = REF["x_num"].shape[1]
 
 
 @pytest.fixture(scope="module")
 def model():
     m = GaussianMultinomialDiffusion(
-        num_numerical_features=3,
-        num_categorical_features=CATEGORIES,
-        n_layers_hidden=2,
-        n_units_hidden=32,
-        num_timesteps=20,
-        dim_emb=16,
+        num_numerical_features=N_NUM,
+        num_categorical_features=CATEGORIES.tolist(),
+        d_layers=tuple(REF["d_layers"].tolist()),
+        dim_t=int(REF["dim_t"]),
+        num_timesteps=int(REF["timesteps"]),
     )
-    params = list(m.denoise_fn.parameters())
-    assert len(params) == int(REF["n_weights"])
-    with torch.no_grad():
-        for i, p in enumerate(params):
-            weight = torch.from_numpy(REF[f"w{i}"])
-            assert p.shape == weight.shape, i
-            p.copy_(weight)
+    reference = {k[2:]: REF[k] for k in REF.files if k.startswith("w:")}
+    state = m.denoise_fn.state_dict()
+    assert set(state) == set(reference)
+    m.denoise_fn.load_state_dict({k: torch.from_numpy(v) for k, v in reference.items()})
     return m.eval()
 
 
@@ -54,7 +52,7 @@ def inputs():
         "x_num": _t("x_num"),
         "x_cat": x_cat,
         "t": _t("t"),
-        "log_x_cat": index_to_log_onehot(x_cat, np.array(CATEGORIES)),
+        "log_x_cat": index_to_log_onehot(x_cat, CATEGORIES),
         "log_x_cat_t": _t("log_x_cat_t"),
         "x_num_t": _t("x_num_t"),
         "noise": _t("noise"),
@@ -74,7 +72,7 @@ def test_denoiser_and_posteriors(model, inputs):
     t, log_x_cat, log_x_cat_t = inputs["t"], inputs["log_x_cat"], inputs["log_x_cat_t"]
     with torch.no_grad():
         out = model.denoise_fn(torch.cat([inputs["x_num_t"], log_x_cat_t], dim=1), t)
-        out_num, out_cat = out[:, :3], out[:, 3:]
+        out_num, out_cat = out[:, :N_NUM], out[:, N_NUM:]
         p_mv = model.gaussian_p_mean_variance(out_num, inputs["x_num_t"], t)
         _close(out, "denoise")
         _close(model.q_posterior(log_x_cat, log_x_cat_t, t), "q_posterior")
@@ -99,9 +97,18 @@ def test_training_loss_under_the_same_seed(model, inputs):
 def test_ancestral_sample_under_the_same_seed(model):
     torch.manual_seed(5)
     sample = model.sample(64)
-    np.testing.assert_array_equal(sample[:, 3:].numpy(), REF["sample"][:, 3:])
-    # Random weights make the chain grow to ~1e5; float32 rounding differs
+    np.testing.assert_array_equal(sample[:, N_NUM:].numpy(), REF["sample"][:, N_NUM:])
+    # Random weights make the chain grow large; float32 rounding differs
     # between CPUs (BLAS, instruction set), so the match is relative.
     np.testing.assert_allclose(
-        sample[:, :3].numpy(), REF["sample"][:, :3], rtol=1e-4, atol=1e-4
+        sample[:, :N_NUM].numpy(), REF["sample"][:, :N_NUM], rtol=1e-4, atol=1e-4
     )
+
+
+def test_middle_layers_must_be_equal():
+    """rtdl ``MLP.make_baseline``'s constraint, which the reference enforces."""
+    from tabular_polygraph.generators._tabddpm_model import mlp
+
+    mlp(4, (8, 16, 16, 8), 4)
+    with pytest.raises(ValueError, match="middle layers"):
+        mlp(4, (8, 16, 32, 8), 4)
