@@ -139,6 +139,15 @@
   different cohorts than script 05 for seeds 43+ (and for different level
   sets); a mismatch with script 05's results is now an error, and detector
   failures are no longer recorded as all-zero predictions.
+- Planted corruptions live in one module (`scripts/_corruptions.py`) with
+  honest names: three error types (`marginal_resampling`, was
+  `random_injection`; `conditional_swap`, was `semantic_hallucination` and
+  script 02's copy; `imputation_artifact`, was `feature_dropout`) scored with
+  F1/AUC, and two negative controls whose marked rows are valid, reported as
+  flag rates: `near_duplicate` (was `row_duplication`, labelled as an error)
+  and `real_shifted` (was `covariate_shift`, which marked the detectors' own
+  training rows as errors; now genuine rows from a disjoint 20% real holdout,
+  drawn without replacement).  Level 0 changes nothing (it corrupted one row).
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version

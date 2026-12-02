@@ -91,19 +91,19 @@ def test_corruption_cell_independent_of_other_cells(structured_data):
     """A (seed, strategy, level) cell must not depend on which cells ran
     before it; a shared random stream made 05_matched (one level) corrupt
     different rows than script 05 (several levels)."""
-    real, syn = structured_data, structured_data.sample(frac=1, random_state=1)
-    syn = syn.reset_index(drop=True)
-    alone, labels_alone = baselines.corrupt("random_injection", syn, real, 0.4, 42)
-    for strategy in baselines.CORRUPTION_STRATEGIES:  # other cells first
+    real = structured_data
+    syn = real.sample(frac=1, random_state=1).reset_index(drop=True)
+    holdout = real.sample(frac=0.3, random_state=2).reset_index(drop=True)
+
+    def cell(strategy, level, seed=42):
+        return baselines.corrupt(strategy, syn, real, holdout, level, seed)
+
+    alone, marked_alone = cell("marginal_resampling", 0.4)
+    for strategy in baselines.CORRUPTIONS:  # other cells first
         for level in (0.1, 0.2):
-            baselines.corrupt(strategy, syn, real, level, 42)
-    again, labels_again = baselines.corrupt("random_injection", syn, real, 0.4, 42)
+            cell(strategy, level)
+    again, marked_again = cell("marginal_resampling", 0.4)
     pd.testing.assert_frame_equal(alone, again)
-    assert np.array_equal(labels_alone, labels_again)
-
-
-def test_cells_differ_across_seeds_and_levels(structured_data):
-    real, syn = structured_data, structured_data.copy()
-    _, a = baselines.corrupt("random_injection", syn, real, 0.4, 42)
-    _, b = baselines.corrupt("random_injection", syn, real, 0.4, 43)
-    assert not np.array_equal(a, b)
+    assert np.array_equal(marked_alone, marked_again)
+    _, other_seed = cell("marginal_resampling", 0.4, seed=43)
+    assert not np.array_equal(marked_alone, other_seed)

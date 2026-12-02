@@ -32,7 +32,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import aggregate_metrics, audit_hif, generate, load_real
+from _corruptions import conditional_swap
+from _exp_utils import aggregate_metrics, audit_hif, full_cohort, generate
 
 
 def corrupt_permutation(
@@ -60,56 +61,6 @@ def corrupt_permutation(
         vals = out.loc[mask, col].values
         out.loc[mask, col] = rng.permutation(vals)
     return out
-
-
-def corrupt_conditional_swap(
-    syn: pd.DataFrame,
-    real: pd.DataFrame,
-    level: float,
-    rng: np.random.Generator,
-) -> tuple[pd.DataFrame, np.ndarray]:
-    """Inject marginal-preserving row-level conditional violations.
-
-    Finds the two most strongly correlated numeric features (c1, c2) in the
-    real data. For a fraction ``level`` of rows, replaces c2 with a value drawn
-    from real rows in the *opposite* half of c1. Every injected value is
-    in-domain (marginals intact) but the joint conditional is broken.
-    Returns (corrupted, true_labels).
-    """
-    out = syn.copy()
-    n_rows = len(out)
-    n_corrupt = max(1, int(n_rows * level))
-    row_idx = rng.choice(n_rows, size=n_corrupt, replace=False)
-    labels = np.zeros(n_rows, dtype=bool)
-    labels[row_idx] = True
-
-    num_cols = [c for c in out.columns if pd.api.types.is_numeric_dtype(out[c])]
-    if len(num_cols) < 2:
-        return out, labels
-
-    corr_matrix = real[num_cols].corr().abs()
-    np.fill_diagonal(corr_matrix.values, 0)
-    c1, c2 = corr_matrix.stack().idxmax()
-    c1, c2 = str(c1), str(c2)
-    median_c1 = float(real[c1].median())
-
-    pool_low_c2 = real[real[c1] < median_c1][c2].dropna().values
-    pool_high_c2 = real[real[c1] >= median_c1][c2].dropna().values
-    fallback = real[c2].dropna().values
-
-    for idx in row_idx:
-        row_id = out.index[idx]
-        current_c1 = float(out.at[row_id, c1])
-        if current_c1 >= median_c1:
-            pool = pool_low_c2 if len(pool_low_c2) > 0 else fallback
-        else:
-            pool = pool_high_c2 if len(pool_high_c2) > 0 else fallback
-        new_c2 = rng.choice(pool)
-        if pd.api.types.is_integer_dtype(out[c2]):
-            new_c2 = int(np.round(float(new_c2)))
-        out.at[row_id, c2] = new_c2
-
-    return out, labels
 
 
 def _safe_spearman(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
@@ -147,7 +98,7 @@ def main() -> None:
     print(f"HIF CALIBRATION: strategy={args.strategy} dataset={args.dataset}")
     print("=" * 72)
 
-    real = load_real(args.dataset, n=args.rows)
+    real = full_cohort(args.dataset, args.rows, seeds[0])
     cat_cols = [c for c in real.columns if not pd.api.types.is_numeric_dtype(real[c])]
     num_cols = [c for c in real.columns if pd.api.types.is_numeric_dtype(real[c])]
     print(f"Real rows: {len(real)} | num={num_cols} | cat={cat_cols}")
@@ -155,7 +106,7 @@ def main() -> None:
     rows: list[dict] = []
     for seed in seeds:
         print(f"\n[seed={seed}] generating base synthetic...", flush=True)
-        real = load_real(args.dataset, n=args.rows, seed=seed).reset_index(drop=True)
+        real = full_cohort(args.dataset, args.rows, seed)
         base_syn = generate(real, args.rows, seed, args.generator)
         base_syn = base_syn[real.columns.intersection(base_syn.columns).tolist()]
 
@@ -165,7 +116,7 @@ def main() -> None:
             rng = np.random.default_rng(seed * 1000 + int(round(level * 1000)))
 
             if args.strategy == "conditional_swap":
-                syn, labels = corrupt_conditional_swap(base_syn, real, level, rng)
+                syn, labels = conditional_swap(base_syn, real, level, rng)
             else:
                 syn = corrupt_permutation(base_syn, cat_cols, num_cols, level, rng)
                 labels = np.zeros(len(syn), dtype=bool)
