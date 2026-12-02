@@ -81,6 +81,11 @@
 - CLI: per-column KS scores were drawn and printed on a 0-100 scale
   ("0.85%"); all bars and percentages now come from the 0-1 scores.
 - Experiment helper `aggregate_metrics` no longer swallows metric errors.
+- The fidelity pipeline aligns the synthetic frame to the real frame's
+  representation before computing metrics (`_utils.align_to_reference`):
+  category codes such as `"06"` read back from CSV as `6`/`6.0` no longer
+  produce a TV complement of 0 (Census ACS `state`), and numeric columns read
+  as text are parsed, with a warning for unparsable values.
 - The privacy module (`privacy_audit`, `--privacy`) is removed.  Checked against
   Anonymeter and a true holdout, its membership-inference, singling-out and
   linkability scores rated a generator that copies its training data as low
