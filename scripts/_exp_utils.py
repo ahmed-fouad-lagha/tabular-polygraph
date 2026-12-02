@@ -53,15 +53,24 @@ BENCHMARKS: list[tuple[str, str, str]] = [
 ]
 NEURAL_GENERATORS = {"ctgan", "tvae", "tabddpm"}
 # Fixed generator settings beyond ``epochs``; part of the synthetic-cache key.
-# TabDDPM keeps synthcity's defaults (quantile encoder, batch 1024, MLP).
+# TabDDPM: synthcity's quantile encoder and batch size, with the denoising MLP
+# sized as in the original TabDDPM paper (4 x 1024) and lr 1e-3.  Chosen by the
+# Kaggle convergence probe on Credit (scripts/kaggle_tabddpm.py probe).
 GENERATOR_SETTINGS: dict[str, dict] = {
-    "tabddpm": {"batch_size": 1024, "encoder": "quantile"},
+    "tabddpm": {
+        "batch_size": 1024,
+        "encoder": "quantile",
+        "lr": 1e-3,
+        "hidden_layers": 4,
+        "hidden_units": 1024,
+    },
 }
 # TabDDPM budget in gradient steps.  synthcity's ``n_iter`` counts epochs, so
 # its default (1000) is only ~2,000 steps on a 2,000-row table: the noise
 # predictor is undertrained and reverse diffusion diverges (values explode and
-# are clipped to the column min/max).  ~10k steps is stable (see CHANGELOG).
-TABDDPM_TRAIN_STEPS = 10_000
+# are clipped to the column min/max).  30k steps, as in the TabDDPM paper,
+# converges on Credit (values at min/max 9.8% vs 9.5% real, mean KS 0.042).
+TABDDPM_TRAIN_STEPS = 30_000
 
 # The experiments use the repository-local TabDDPM environment unless the
 # caller points TP_TABDDPM_PYTHON elsewhere (see scripts/setup_tabddpm_env.sh).
