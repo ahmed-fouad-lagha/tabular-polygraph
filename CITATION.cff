@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata below."
 title: "Tabular Polygraph: row-level integrity auditing for synthetic tabular data"
 type: software
-license: MIT
+license: Apache-2.0
 repository-code: "https://github.com/ahmed-fouad-lagha/tabular-polygraph"
 doi: 10.5281/zenodo.24664526
 authors:

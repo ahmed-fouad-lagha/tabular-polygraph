@@ -65,8 +65,6 @@ PACKAGE_FILES = (
     "pyproject.toml",
     "README.md",
     "LICENSE",
-    "LICENSE-Apache-2.0",
-    "NOTICE",
 )
 DATASET_SLUG = "tabular-polygraph-tabddpm-jobs"
 KERNEL_SLUG = "tabular-polygraph-tabddpm"

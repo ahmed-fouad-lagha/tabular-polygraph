@@ -113,7 +113,7 @@
   hif_target_frr=...)` and the `--hif-target-frr` CLI option.
 - New `TabDDPMGenerator` (Kotelnikov et al., 2023), available as
   `--generator tabddpm` with the `tabddpm` extra (torch only).  The model is
-  ported from synthcity 0.2.12 (Apache-2.0; see `NOTICE`), reduced to the
+  ported from synthcity 0.2.12 (Apache-2.0), reduced to the
   configuration TabDDPM uses, and runs in process like CTGAN and TVAE.
   `tests/generators/test_tabddpm_parity.py` checks the port against synthcity
   with shared weights: every diffusion function to float tolerance, and the
