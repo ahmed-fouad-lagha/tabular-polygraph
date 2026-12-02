@@ -22,14 +22,14 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import sem, spearmanr
+from scipy.stats import spearmanr
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import N_SEEDS, aggregate_metrics, audit_hif, full_cohort
+from _exp_utils import N_SEEDS, aggregate_metrics, audit_hif, full_cohort, seed_summary
 
 TOLERANCE = 1e-3
 
@@ -134,29 +134,19 @@ def run_experiment(n_seeds: int, output_dir: Path):
     df = pd.DataFrame(rows)
     df.to_csv(output_dir / "stock_sdv_audit_raw.csv", index=False)
 
-    summary = (
-        df.groupby(["dataset", "generator"])
-        .agg(
-            ks_complement_mean=("ks_complement", "mean"),
-            ks_complement_sd=("ks_complement", "std"),
-            alpha_mean=("alpha_precision", "mean"),
-            alpha_sd=("alpha_precision", "std"),
-            beta_mean=("beta_recall", "mean"),
-            beta_sd=("beta_recall", "std"),
-            hif_mean=("hif_score", "mean"),
-            hif_sd=("hif_score", "std"),
-            viol_mean=("violation_rate", "mean"),
-            viol_sd=("violation_rate", "std"),
-            flag_rate=("flag_rate", "mean"),
-            base_viol=("base_violation_rate", "mean"),
-            conf_flagged=("confirmation_rate_flagged", "mean"),
-            conf_unflagged=("confirmation_rate_unflagged", "mean"),
-            spearman_mean=("spearman_penalty_severity", "mean"),
-            spearman_sem=("spearman_penalty_severity", sem),
-        )
-        .round(4)
-        .reset_index()
-    )
+    metrics = [
+        "ks_complement",
+        "alpha_precision",
+        "beta_recall",
+        "hif_score",
+        "violation_rate",
+        "flag_rate",
+        "base_violation_rate",
+        "confirmation_rate_flagged",
+        "confirmation_rate_unflagged",
+        "spearman_penalty_severity",
+    ]
+    summary = seed_summary(df, ["dataset", "generator"], metrics)
     summary.to_csv(output_dir / "stock_sdv_audit_summary.csv", index=False)
     print("\nSummary:")
     print(summary.to_string(index=False))

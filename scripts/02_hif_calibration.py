@@ -33,7 +33,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _corruptions import conditional_swap
-from _exp_utils import N_SEEDS, aggregate_metrics, audit_hif, full_cohort, generate
+from _exp_utils import (
+    N_SEEDS,
+    aggregate_metrics,
+    audit_hif,
+    full_cohort,
+    generate,
+    seed_summary,
+)
 
 
 def corrupt_permutation(
@@ -160,33 +167,40 @@ def main() -> None:
 
     results = pd.DataFrame(rows).sort_values(["seed", "corruption_level"])
 
-    # Monotonicity per metric (Spearman with corruption level)
+    # Monotonicity per metric: Spearman rho with the corruption level, per seed.
     metric_cols = [
         "hif_score",
         "association_similarity",
         "moment_matching",
         "ks_complement",
     ]
-    mono: dict[str, list[float]] = {}
-    for metric in metric_cols:
-        rhos = []
-        for seed in seeds:
-            sub = results[results["seed"] == seed].sort_values("corruption_level")
-            rho, _ = _safe_spearman(
-                sub["corruption_level"].to_numpy(), sub[metric].to_numpy()
-            )
-            rhos.append(rho)
-        mono[metric] = rhos
+    mono = pd.DataFrame(
+        [
+            {
+                "metric": metric,
+                "seed": seed,
+                "rho": _safe_spearman(
+                    sub["corruption_level"].to_numpy(), sub[metric].to_numpy()
+                )[0],
+            }
+            for metric in metric_cols
+            for seed, sub in results.groupby("seed")
+        ]
+    )
+    mono_summary = seed_summary(mono, ["metric"], ["rho"])
 
     print("\n" + "-" * 72)
     print("Monotonicity (Spearman rho with corruption level, mean over seeds)")
-    for metric in metric_cols:
-        print(f"  {metric:<24} rho = {np.mean(mono[metric]):+.3f}")
+    print(mono_summary.to_string(index=False))
     print("-" * 72)
 
-    csv_path = out_dir / f"hif_calibration_{args.strategy}_{args.dataset}.csv"
-    results.to_csv(csv_path, index=False)
-    print(f"Saved: {csv_path}")
+    stem = out_dir / f"hif_calibration_{args.strategy}_{args.dataset}"
+    results.to_csv(f"{stem}.csv", index=False)
+    seed_summary(results, ["corruption_level"], metric_cols).to_csv(
+        f"{stem}_summary.csv", index=False
+    )
+    mono_summary.to_csv(f"{stem}_monotonicity.csv", index=False)
+    print(f"Saved: {stem}*.csv")
 
 
 if __name__ == "__main__":

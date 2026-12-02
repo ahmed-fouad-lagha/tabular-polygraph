@@ -35,6 +35,7 @@ from _exp_utils import (
     audit_hif,
     benchmark_cohort,
     generate,
+    seed_summary,
     utility_metrics_on_holdout,
 )
 
@@ -196,46 +197,32 @@ def run_benchmark(
 
     df = pd.read_csv(csv_path)
 
-    summary = (
-        df.groupby(["dataset", "generator"])
-        .agg(
-            ks_complement_mean=("ks_complement", "mean"),
-            ks_complement_std=("ks_complement", "std"),
-            alpha_mean=("alpha_precision", "mean"),
-            alpha_std=("alpha_precision", "std"),
-            beta_mean=("beta_recall", "mean"),
-            beta_std=("beta_recall", "std"),
-            hif_mean=("hif_score", "mean"),
-            hif_std=("hif_score", "std"),
-            viol_mean=("violation_rate", "mean"),
-            viol_std=("violation_rate", "std"),
-            f1_full_mean=("f1_full", "mean"),
-            f1_full_std=("f1_full", "std"),
-            f1_hif_mean=("f1_hif", "mean"),
-            f1_hif_std=("f1_hif", "std"),
-            retention_mean=("retention_pct", "mean"),
-        )
-        .round(4)
-        .reset_index()
-    )
+    metrics = [
+        "ks_complement",
+        "alpha_precision",
+        "beta_recall",
+        "hif_score",
+        "violation_rate",
+        "f1_full",
+        "f1_hif",
+        "retention_pct",
+    ]
+    summary = seed_summary(df, ["dataset", "generator"], metrics)
     summary.to_csv(output_dir / "full_benchmark_summary.csv", index=False)
 
+    def cell(r: pd.Series, metric: str) -> str:
+        m, lo, hi = (r[f"{metric}_{s}"] for s in ("mean", "ci_low", "ci_high"))
+        return f"{m:.3f} [{lo:.3f}, {hi:.3f}]"
+
+    shown = metrics[:5]
     print("\n\n" + "=" * 100)
-    print("Full Benchmark (Mean ± SD over seeds)")
+    print("Full Benchmark (mean over seeds [95% CI])")
     print("=" * 100)
-    print(
-        "| Dataset | Generator | KS (Mean ± SD) | alpha (Mean ± SD) | beta (Mean ± SD) | HIF (Mean ± SD) | Viol% (Mean ± SD) |"
-    )
-    print("|---|---|---|---|---|---|---|")
+    print("| Dataset | Generator | " + " | ".join(shown) + " |")
+    print("|---|---|" + "---|" * len(shown))
     for _, r in summary.iterrows():
-        print(
-            f"| {r['dataset']} | {r['generator']} | "
-            f"{r['ks_complement_mean']:.3f} ± {r['ks_complement_std']:.3f} | "
-            f"{r['alpha_mean']:.3f} ± {r['alpha_std']:.3f} | "
-            f"{r['beta_mean']:.3f} ± {r['beta_std']:.3f} | "
-            f"{r['hif_mean']:.3f} ± {r['hif_std']:.3f} | "
-            f"{r['viol_mean'] * 100:.1f} ± {r['viol_std'] * 100:.1f}% |"
-        )
+        cells = " | ".join(cell(r, m) for m in shown)
+        print(f"| {r['dataset']} | {r['generator']} | {cells} |")
 
     print(f"\nResults saved to {output_dir}")
     if failures:

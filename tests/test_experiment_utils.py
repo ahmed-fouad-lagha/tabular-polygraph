@@ -13,7 +13,11 @@ import pytest
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
-from _exp_utils import split_real_for_utility, utility_metrics_on_holdout  # noqa: E402
+from _exp_utils import (  # noqa: E402
+    seed_summary,
+    split_real_for_utility,
+    utility_metrics_on_holdout,
+)
 
 
 def _load_leakage_free_runner():
@@ -445,3 +449,27 @@ def test_cpu_and_cuda_builds_share_a_cache_key(monkeypatch) -> None:
     assert _exp_utils.cohort_cache_path(real, 50, 1, "tabddpm") == cuda13
     monkeypatch.setattr(importlib.metadata, "version", lambda lib: "2.15.0+cu126")
     assert _exp_utils.cohort_cache_path(real, 50, 1, "tabddpm") != cuda13
+
+
+def test_seed_summary_is_the_mean_with_a_95_percent_t_interval() -> None:
+    from scipy import stats
+
+    frame = pd.DataFrame(
+        {
+            "g": ["a"] * 5 + ["b"],
+            "x": [1.0, 2.0, 3.0, 4.0, np.nan, 7.0],  # a NaN seed is left out
+            "y": 1.0,
+        }
+    )
+    out = seed_summary(frame, ["g"], ["x", "y"]).set_index("g")
+    assert list(out.columns) == [
+        f"{m}_{s}" for m in ("x", "y") for s in ("mean", "sem", "ci_low", "ci_high")
+    ]
+    low, high = stats.t.interval(0.95, 3, loc=2.5, scale=stats.sem([1, 2, 3, 4]))
+    assert out.loc["a", "x_mean"] == 2.5
+    assert out.loc["a", ["x_ci_low", "x_ci_high"]].tolist() == pytest.approx(
+        [low, high], abs=1e-4
+    )
+    assert out.loc["a", "y_ci_low"] == out.loc["a", "y_ci_high"] == 1.0  # constant
+    assert out.loc["b", "x_mean"] == 7.0  # one seed: no spread
+    assert out.loc["b", ["x_sem", "x_ci_low", "x_ci_high"]].isna().all()

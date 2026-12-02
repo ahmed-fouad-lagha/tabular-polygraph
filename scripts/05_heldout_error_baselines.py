@@ -56,7 +56,7 @@ from _detection import (
     detection_metrics,
     split_real,
 )
-from _exp_utils import N_SEEDS, full_cohort, generate
+from _exp_utils import N_SEEDS, full_cohort, generate, seed_summary
 
 
 def run_seed(dataset: str, n_rows: int, seed: int, levels: list[float]):
@@ -133,10 +133,7 @@ def summarize(df: pd.DataFrame) -> pd.DataFrame:
         if c in df.columns
     ]
     keys = ["cohort", "kind", "corruption", "level", "method"]
-    grouped = df.groupby(keys, sort=False)[metrics]
-    mean = grouped.mean().add_suffix("_mean")
-    sem = grouped.sem().add_suffix("_sem")
-    return pd.concat([mean, sem], axis=1).round(4).reset_index()
+    return seed_summary(df, keys, metrics)
 
 
 def main() -> None:
@@ -163,7 +160,9 @@ def main() -> None:
     summarize(raw).to_csv(out_dir / f"{stem}_summary.csv", index=False)
     frr = pd.DataFrame(genuine)
     frr.to_csv(out_dir / f"{stem}_genuine_frr.csv", index=False)
-    print(frr.groupby("method")["frr"].agg(["mean", "sem"]).round(3).to_string())
+    frr_summary = seed_summary(frr, ["method"], ["frr"])
+    frr_summary.to_csv(out_dir / f"{stem}_genuine_frr_summary.csv", index=False)
+    print(frr_summary.to_string(index=False))
     print(f"\nResults saved to {out_dir}/{stem}_*.csv")
 
 

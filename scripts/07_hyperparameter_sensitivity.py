@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _corruptions import changed_cells
-from _exp_utils import N_SEEDS, audit_hif, full_cohort
+from _exp_utils import N_SEEDS, audit_hif, full_cohort, seed_summary
 
 DEFAULTS = {"hif_hubs": 5, "confidence_percentile": 5.0, "target_frr": 0.05}
 SWEEPS = {
@@ -110,28 +110,28 @@ def main() -> None:
         print(f"\n[{param}]")
         for value in values:
             params = {**DEFAULTS, param: value}
-            per_seed = [evaluate(*cohorts[s], s, **params) for s in seeds]
-            row = {"sweep": param, "value": value}
-            for metric in ("recall", "false_rejection_rate", "hif_score"):
-                vals = np.array([r[metric] for r in per_seed])
-                row[f"{metric}_mean"] = float(vals.mean())
-                row[f"{metric}_se"] = (
-                    float(vals.std(ddof=1) / np.sqrt(len(vals)))
-                    if len(vals) > 1
-                    else np.nan
-                )
-            rows.append(row)
+            per_seed = [
+                {"sweep": param, "value": value, "seed": s}
+                | evaluate(*cohorts[s], s, **params)
+                for s in seeds
+            ]
+            rows += per_seed
+            mean = pd.DataFrame(per_seed).mean(numeric_only=True)
             print(
-                f"  {param}={value}: recall={row['recall_mean']:.3f} "
-                f"FRR={row['false_rejection_rate_mean']:.3f} "
-                f"pass={row['hif_score_mean']:.3f}",
+                f"  {param}={value}: recall={mean['recall']:.3f} "
+                f"FRR={mean['false_rejection_rate']:.3f} "
+                f"pass={mean['hif_score']:.3f}",
                 flush=True,
             )
 
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    raw = pd.DataFrame(rows)
+    raw.to_csv(out_dir / "hyperparameter_sensitivity_raw.csv", index=False)
     out_path = out_dir / "hyperparameter_sensitivity.csv"
-    pd.DataFrame(rows).to_csv(out_path, index=False)
+    seed_summary(
+        raw, ["sweep", "value"], ["recall", "false_rejection_rate", "hif_score"]
+    ).to_csv(out_path, index=False)
     print(f"\nResults saved to {out_path}")
 
 

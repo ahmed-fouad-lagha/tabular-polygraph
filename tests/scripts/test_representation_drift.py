@@ -86,7 +86,8 @@ def test_gaps_only_compare_groups_large_enough():
         }
     )
     row = mod.attribute_summary(raw).iloc[0]
-    assert row["max_abs_shift_pp"] == 2.0
-    assert row["flag_rate_gap_synthetic"] == pytest.approx(0.1)
-    assert row["frr_gap_genuine"] == pytest.approx(0.02)
-    assert row["groups_compared_genuine"] == 2
+    assert row["max_abs_shift_pp_mean"] == 2.0
+    assert row["flag_rate_gap_synthetic_mean"] == pytest.approx(0.1)
+    assert row["frr_gap_genuine_mean"] == pytest.approx(0.02)
+    assert row["groups_compared_genuine_mean"] == 2
+    assert np.isnan(row["max_abs_shift_pp_sem"])  # one seed: no spread

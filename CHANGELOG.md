@@ -287,6 +287,15 @@
   filter at the same retention, HIF's flag rate on synthetic rows, and its
   false-rejection rate on held-out genuine rows.  Gaps compare groups with
   at least 30 rows.
+- Every table reports its spread across seeds the same way (reviewer 1,
+  comment 8b): one helper, `seed_summary`, gives per metric the mean over
+  seeds, its standard error and 95% t-interval.  Scripts 02, 03, 05, 06, 07,
+  09, 14, 17, 18 and 23 use it; before, 03 and 17 gave standard deviations,
+  05, 06, 07 and 09 standard errors, and 02, 18 and 23 the mean only.
+  Script 02 now writes per-level and monotonicity summaries, 05 a summary
+  of the genuine false-rejection rate, and 07 its per-seed rows.  The
+  real-data reference of Table 1 (14) was one split; it now runs over the
+  seeds of script 03, and no longer depends on a module-level variable.
 - Generator convergence check (script 24, new): for each dataset and neural
   generator (CTGAN, TVAE, TabDDPM), the benchmark cohort of one seed (the
   cached cohort script 03 uses) is checked for a settled training loss
