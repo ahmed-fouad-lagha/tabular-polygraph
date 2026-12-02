@@ -112,6 +112,9 @@
   the synthetic frame is aligned to them; the aligned synthetic values were
   text, so the two no longer matched (TV complement 0, beta-recall near 0,
   an exact copy reported as authentic).
+- Fix: the hyperparameter sweep (script 07) counted a re-drawn row as
+  corrupted even when it drew its own values back, biasing recall low; rows
+  now count only if a value changed.
 - `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
   confidence and held-out confidence, and its matches, violations and
   empirical confidence on any rows (e.g. fresh genuine rows, to check that

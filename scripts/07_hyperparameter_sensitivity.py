@@ -38,6 +38,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
+from _corruptions import changed_cells
 from _exp_utils import N_SEEDS, audit_hif, full_cohort
 
 DEFAULTS = {"hif_hubs": 5, "confidence_percentile": 5.0, "target_frr": 0.05}
@@ -52,21 +53,25 @@ CORRUPT_SHARE = 0.05
 def split_and_corrupt(
     real: pd.DataFrame, seed: int
 ) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
-    """(fit half, evaluated half with 5% corrupted rows, corrupted mask)."""
+    """(fit half, evaluated half with 5% of rows re-drawn, corrupted mask).
+
+    A row counts as corrupted only if a value actually changed: a re-drawn
+    row can draw its own values back.
+    """
     rng = np.random.default_rng([seed, 7])
     order = rng.permutation(len(real))
     half = len(real) // 2
     fit = real.iloc[order[:half]].reset_index(drop=True)
-    evaluated = real.iloc[order[half:]].reset_index(drop=True)
-    corrupted = np.zeros(len(evaluated), dtype=bool)
+    original = real.iloc[order[half:]].reset_index(drop=True)
+    evaluated = original.copy()
     rows = rng.choice(
         len(evaluated), size=int(round(CORRUPT_SHARE * len(evaluated))), replace=False
     )
-    corrupted[rows] = True
     for col in evaluated.columns:
         if not pd.api.types.is_numeric_dtype(evaluated[col]):
             pool = fit[col].dropna().unique()
             evaluated.loc[rows, col] = rng.choice(pool, size=len(rows))
+    corrupted = changed_cells(original, evaluated).any(axis=1).to_numpy()
     return fit, evaluated, corrupted
 
 
