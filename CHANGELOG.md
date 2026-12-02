@@ -211,6 +211,13 @@
   row that drew its own values back no longer counts as corrupted.  The
   matched-threshold script (05_heldout_matched_threshold) is removed: every
   method is now matched on the false-rejection rate.
+- The component ablation (script 06) covers detection as well as utility,
+  for every subset of the three layers and every aggregator, all calibrated
+  to the same false-rejection rate on held-out real rows (measured and
+  reported).  Detection uses the protocol of script 05; utility compares
+  each variant with a random filter at the same retention and reports the
+  unfiltered and train-on-real F1 alongside.  It replaces the utility-only
+  comparison at differing retention.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
