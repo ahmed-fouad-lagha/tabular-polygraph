@@ -287,13 +287,18 @@
   filter at the same retention, HIF's flag rate on synthetic rows, and its
   false-rejection rate on held-out genuine rows.  Gaps compare groups with
   at least 30 rows.
-- TabDDPM convergence check (script 24, new): for each dataset, the
-  benchmark cohort of one seed (the cached cohort script 03 uses) is checked
-  for a settled training loss, marginal fit (share of continuous values at
-  the real min/max, KS, total variation) and copying (Gower distance to the
-  closest training row against the real rows' own nearest-neighbour
-  distance, and exact copies against real duplicates).  Cohort metadata now records the fit time and
-  device.
+- Generator convergence check (script 24, new): for each dataset and neural
+  generator (CTGAN, TVAE, TabDDPM), the benchmark cohort of one seed (the
+  cached cohort script 03 uses) is checked for a settled training loss
+  (change over the last 10% of the trace relative to the loss range; CTGAN's
+  generator and discriminator losses), marginal fit (share of continuous
+  values at the real min/max, KS, total variation), coverage
+  (alpha-precision and beta-recall against half the training rows, next to
+  the scores of the other half: the reference a perfect generator would
+  reach) and copying (Gower distance to the closest training row against the
+  real rows' own nearest-neighbour distance, and exact copies against real
+  duplicates).  Cohort metadata now records the fit time of every generator
+  and the device.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided

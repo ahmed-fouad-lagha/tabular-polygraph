@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -270,7 +271,9 @@ def generate(
     if generator == "tabddpm":
         kwargs["seed"] = seed
     gen = cls(**kwargs)
+    started = time.time()
     gen.fit(real)
+    fit_seconds = round(time.time() - started, 1)
     syn = gen.generate(n, seed=seed)
     syn = syn.drop(columns=["syn_id"], errors="ignore").reset_index(drop=True)
 
@@ -282,7 +285,7 @@ def generate(
             n,
             cohort_recipe(generator, effective_epochs),
             device=getattr(gen, "fit_info", {}).get("device", "local"),
-            fit_seconds=getattr(gen, "fit_seconds", None),
+            fit_seconds=fit_seconds,
         )
     return syn
 
