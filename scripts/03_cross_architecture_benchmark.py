@@ -49,26 +49,9 @@ def _run_cell(
     seed: int,
     n_rows: int,
 ) -> dict:
-    """Score a single dataset-generator-seed cell (picklable for the pool)."""
-    try:
-        real = full_cohort(ds_id, n_rows, seed)
-    except Exception as e:
-        return {
-            "dataset": ds_id,
-            "generator": gen_name,
-            "seed": seed,
-            "error": f"load: {e}",
-        }
-
-    try:
-        syn = generate(real, len(real), seed, gen_name)
-    except Exception as e:
-        return {
-            "dataset": ds_id,
-            "generator": gen_name,
-            "seed": seed,
-            "error": f"generate: {e}",
-        }
+    """Score a single dataset-generator-seed cell (errors propagate)."""
+    real = full_cohort(ds_id, n_rows, seed)
+    syn = generate(real, len(real), seed, gen_name)
     syn = syn[real.columns.intersection(syn.columns).tolist()]
 
     agg = aggregate_metrics(real, syn, seed)
@@ -111,25 +94,37 @@ def _run_cell(
     }
 
 
-def _run_cell_tuple(cell: tuple) -> dict:
-    return _run_cell(*cell)
+def _attempt_cell(cell: tuple) -> tuple[dict | None, dict | None]:
+    """(result, None) or (None, failure record); picklable for the pool."""
+    try:
+        return _run_cell(*cell), None
+    except Exception as exc:  # recorded separately and retried on resume
+        ds_id, _, _, gen_name, seed, _ = cell
+        failure = {
+            "dataset": ds_id,
+            "generator": gen_name,
+            "seed": seed,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+        return None, failure
 
 
 def _done_cells(csv_path: Path) -> set[tuple]:
+    """Cells already in the results file (failures live elsewhere)."""
     if not csv_path.exists():
         return set()
-    try:
-        df = pd.read_csv(csv_path)
-        return {
-            (r.dataset, r.generator, int(r.seed))
-            for r in df.itertuples()
-            if "error" not in getattr(r, "_fields", [])
-        }
-    except Exception:
-        return set()
+    df = pd.read_csv(csv_path, usecols=["dataset", "generator", "seed"])
+    return {(r.dataset, r.generator, int(r.seed)) for r in df.itertuples()}
 
 
-def _write_row(csv_path: Path, row: dict) -> None:
+def _append_row(csv_path: Path, row: dict) -> None:
+    """Append one row; the file's header must match the row's columns."""
+    if csv_path.exists():
+        header = pd.read_csv(csv_path, nrows=0).columns.tolist()
+        if header != list(row):
+            raise RuntimeError(
+                f"{csv_path.name} has columns {header}, row has {list(row)}"
+            )
     pd.DataFrame([row]).to_csv(
         csv_path, mode="a", header=not csv_path.exists(), index=False
     )
@@ -158,41 +153,40 @@ def run_benchmark(
             f"  resuming: {len(already)} cells already in {csv_path.name}", flush=True
         )
 
-    if workers > 1 and len(cells) > 1:
-        results = []
-        with ProcessPoolExecutor(max_workers=workers) as pool:
-            futures = [pool.submit(_run_cell_tuple, c) for c in cells]
-            for i, fut in enumerate(as_completed(futures), start=1):
-                r = fut.result()
-                results.append(r)
-                _write_row(csv_path, r)
-                print(
-                    f"  [{i}/{len(cells)}] {r.get('dataset', '?')}/{r.get('generator', '?')} "
-                    f"seed={r.get('seed', '?')} {'ERR' if 'error' in r else 'ok'}",
-                    flush=True,
-                )
-    else:
-        results = []
-        for i, c in enumerate(cells, start=1):
-            r = _run_cell(*c)
-            results.append(r)
-            _write_row(csv_path, r)
-            print(
-                f"  [{i}/{len(cells)}] {r.get('dataset', '?')}/{r.get('generator', '?')} "
-                f"seed={r.get('seed', '?')} {'ERR' if 'error' in r else 'ok'}",
-                flush=True,
-            )
+    errors_path = output_dir / "full_benchmark_errors.csv"
+    failures: list[dict] = []
 
-    errors = [r for r in results if "error" in r]
-    for e in errors:
-        print(f"  cell failed: {e}")
-    all_rows = [r for r in results if "error" not in r]
-    if not all_rows:
-        print(f"  no new rows (cells remaining: {len(cells)})")
-        return
+    def record(i: int, outcome: tuple[dict | None, dict | None]) -> None:
+        result, failure = outcome
+        if result is not None:
+            _append_row(csv_path, result)
+            label = (
+                f"{result['dataset']}/{result['generator']} seed={result['seed']} ok"
+            )
+        else:
+            failures.append(failure)
+            _append_row(errors_path, failure)
+            label = (
+                f"{failure['dataset']}/{failure['generator']} seed={failure['seed']} "
+                f"FAILED ({failure['error']})"
+            )
+        print(f"  [{i}/{len(cells)}] {label}", flush=True)
+
+    if workers > 1 and len(cells) > 1:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_attempt_cell, c) for c in cells]
+            for i, fut in enumerate(as_completed(futures), start=1):
+                record(i, fut.result())
+    else:
+        for i, c in enumerate(cells, start=1):
+            record(i, _attempt_cell(c))
+
+    if not csv_path.exists():
+        raise SystemExit(
+            f"No results; {len(failures)} cell(s) failed (see {errors_path})"
+        )
 
     df = pd.read_csv(csv_path)
-    df = df.dropna(subset=["dataset", "generator", "seed"])
 
     summary = (
         df.groupby(["dataset", "generator"])
@@ -236,6 +230,11 @@ def run_benchmark(
         )
 
     print(f"\nResults saved to {output_dir}")
+    if failures:
+        raise SystemExit(
+            f"{len(failures)} cell(s) failed (see {errors_path.name}); "
+            "rerun to retry them."
+        )
 
 
 if __name__ == "__main__":

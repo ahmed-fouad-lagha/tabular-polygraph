@@ -148,6 +148,11 @@
   and `real_shifted` (was `covariate_shift`, which marked the detectors' own
   training rows as errors; now genuine rows from a disjoint 20% real holdout,
   drawn without replacement).  Level 0 changes nothing (it corrupted one row).
+- Script 03 keeps failed cells out of its results file
+  (`full_benchmark_errors.csv`, retried on resume), checks the CSV header when
+  appending, and exits with an error when cells failed.  Error rows used to be
+  appended to the results CSV, which broke its parsing and made resume
+  silently recompute everything.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version
