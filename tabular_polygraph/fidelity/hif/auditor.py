@@ -32,6 +32,8 @@ from .calibration import (
     calibration_pvalues,
     conformal_pvalues,
     frr_threshold,
+    robust_exceedance,
+    weakest_layer,
 )
 from .nic import NeighborInvariantContinuity
 from .rules import (
@@ -328,7 +330,12 @@ class HIFAuditor:
         attr_layer = np.full(n, None, dtype=object)
         attr_col = np.full(n, None, dtype=object)
         if layers:
-            weakest = np.vstack([pv[k] for k in layers]).argmin(axis=0)
+            weakest = weakest_layer(
+                np.vstack([pv[k] for k in layers]),
+                np.vstack(
+                    [robust_exceedance(self._cal_raw[k], raw[k]["raw"]) for k in layers]
+                ),
+            )
             for i, k in enumerate(layers):
                 sel = flags & (weakest == i)
                 attr_layer[sel] = k

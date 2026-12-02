@@ -34,6 +34,8 @@ __all__ = [
     "aggregate_validities",
     "frr_threshold",
     "flags_at_frr",
+    "robust_exceedance",
+    "weakest_layer",
 ]
 
 _EPS = 1e-9  # guards floor(alpha * (n + 1)) against floating-point error
@@ -127,3 +129,34 @@ def flags_at_frr(result: dict, target_frr: float) -> np.ndarray:
     """
     tau = frr_threshold(np.asarray(result["calibration_validity"]), target_frr)
     return np.asarray(result["row_validity"]) < tau
+
+
+def robust_exceedance(calibration_scores: np.ndarray, scores: np.ndarray) -> np.ndarray:
+    """How far scores lie above the calibration scores, in robust units.
+
+    ``(s - median) / IQR`` of the calibration scores (falling back to the
+    standard deviation, then 1, when the IQR is 0, e.g. a mostly-zero layer).
+    Comparable across layers with different raw scales.
+    """
+    cal = np.asarray(calibration_scores, dtype=float)
+    s = np.asarray(scores, dtype=float)
+    if len(cal) == 0:
+        return np.zeros(len(s))
+    q25, q50, q75 = np.percentile(cal, [25, 50, 75])
+    scale = q75 - q25
+    if scale <= 0:
+        scale = float(np.std(cal)) or 1.0
+    return (s - q50) / scale
+
+
+def weakest_layer(pvalues: np.ndarray, exceedance: np.ndarray) -> np.ndarray:
+    """Index of the layer to blame per row (arrays of shape layers x rows).
+
+    The layer with the smallest p-value; ties (e.g. several layers at the
+    minimum 1 / (n + 1)) go to the layer whose score lies furthest beyond its
+    calibration distribution, instead of always to the first layer.
+    """
+    p = np.asarray(pvalues, dtype=float)
+    z = np.asarray(exceedance, dtype=float)
+    tied = p == p.min(axis=0, keepdims=True)
+    return np.where(tied, z, -np.inf).argmax(axis=0)
