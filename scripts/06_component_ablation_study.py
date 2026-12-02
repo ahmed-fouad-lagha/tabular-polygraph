@@ -24,7 +24,12 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, generate, load_real, utility_metrics
+from _exp_utils import (
+    audit_hif,
+    generate,
+    utility_cohort,
+    utility_metrics_on_holdout,
+)
 
 ABLATION_CONFIGS = [
     {"name": "LSE-only", "ablation_mode": "lse_only", "aggregation": "geometric"},
@@ -56,11 +61,13 @@ def run_ablation(
         seed = 42 + seed_i
         print(f"\n{'=' * 60}\nSeed {seed} ({seed_i + 1}/{n_seeds})\n{'=' * 60}")
 
-        real = load_real(dataset_id, n=n_rows, seed=seed).reset_index(drop=True)
-        syn = generate(real, n_rows, seed, generator_type)
+        # Split before anything is fitted; HIF variants and the generator see
+        # only the real training split, F1 is measured on the test split.
+        real, test, n_synthetic = utility_cohort(dataset_id, target, n_rows, seed)
+        syn = generate(real, n_synthetic, seed, generator_type)
         syn = syn[real.columns.intersection(syn.columns).tolist()]
 
-        util_full = utility_metrics(real, syn, target, seed)
+        util_full = utility_metrics_on_holdout(real, syn, test, target, seed)
         all_results.append(
             {
                 "seed": seed,
@@ -76,52 +83,32 @@ def run_ablation(
         for config in ABLATION_CONFIGS:
             name = config["name"]
             print(f"  [{name}] ...", end="", flush=True)
-            try:
-                result = audit_hif(
-                    real,
-                    syn,
-                    seed=seed,
-                    ablation_mode=config["ablation_mode"],
-                    aggregation=config["aggregation"],
-                )
-                mask = ~np.asarray(result["row_flags"], dtype=bool)
-                syn_filtered = syn[mask]
-                retention = len(syn_filtered) / len(syn) * 100
-
-                util = (
-                    utility_metrics(real, syn_filtered, target, seed)
-                    if len(syn_filtered) > 10
-                    else {"f1": np.nan, "accuracy": np.nan, "trr": np.nan}
-                )
-                all_results.append(
-                    {
-                        "seed": seed,
-                        "ablation": name,
-                        "retention_pct": round(retention, 1),
-                        "f1": util["f1"],
-                        "accuracy": util["accuracy"],
-                        "violation_rate": result["violation_rate"],
-                        "hif_score": result["hif_score"],
-                    }
-                )
-                print(
-                    f" Done. (retention={retention:.1f}%, F1={util['f1']:.3f})"
-                    if not np.isnan(util["f1"])
-                    else " Done."
-                )
-            except Exception as e:
-                print(f" Failed: {e}")
-                all_results.append(
-                    {
-                        "seed": seed,
-                        "ablation": name,
-                        "retention_pct": np.nan,
-                        "f1": np.nan,
-                        "accuracy": np.nan,
-                        "violation_rate": np.nan,
-                        "hif_score": np.nan,
-                    }
-                )
+            result = audit_hif(
+                real,
+                syn,
+                seed=seed,
+                ablation_mode=config["ablation_mode"],
+                aggregation=config["aggregation"],
+            )
+            syn_filtered = syn[~np.asarray(result["row_flags"], dtype=bool)]
+            retention = len(syn_filtered) / len(syn) * 100
+            util = (
+                utility_metrics_on_holdout(real, syn_filtered, test, target, seed)
+                if len(syn_filtered) >= 10
+                else {"f1": np.nan, "accuracy": np.nan}
+            )
+            all_results.append(
+                {
+                    "seed": seed,
+                    "ablation": name,
+                    "retention_pct": round(retention, 1),
+                    "f1": util["f1"],
+                    "accuracy": util["accuracy"],
+                    "violation_rate": result["violation_rate"],
+                    "hif_score": result["hif_score"],
+                }
+            )
+            print(f" done (retention={retention:.1f}%, F1={util['f1']:.3f})")
 
     output_dir.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(all_results)

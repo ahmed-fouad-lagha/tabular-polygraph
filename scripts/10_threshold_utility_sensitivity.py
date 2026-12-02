@@ -9,7 +9,11 @@ case (Census ACS, CTGAN, N=10 seeds).  HIF sets its flag threshold so that a
 target fraction of held-out real rows is rejected (``target_frr``).  The sweep
 re-thresholds one fitted audit per seed at ``target_frr in TARGET_FRRS`` using
 the stored calibration validities (``calibration.flags_at_frr``), so every
-operating point shares the same fitted auditor.  Larger ``target_frr`` =>
+operating point shares the same fitted auditor.
+
+Leakage-free: each seed splits the real data before anything is fitted; the
+generator, the rule miner and HIF see only the training split, and F1 is
+measured on the untouched test split.  Larger ``target_frr`` =>
 stricter filter => lower retention.
 
 Run:
@@ -31,7 +35,13 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, generate, load_real, rule_mask, utility_metrics
+from _exp_utils import (
+    audit_hif,
+    generate,
+    rule_mask,
+    utility_cohort,
+    utility_metrics_on_holdout,
+)
 from tabular_polygraph.fidelity.hif.calibration import flags_at_frr
 
 TARGET_FRRS = [0.01, 0.05, 0.10, 0.20]
@@ -40,17 +50,15 @@ TARGET_FRRS = [0.01, 0.05, 0.10, 0.20]
 def summarize(df: pd.DataFrame) -> pd.DataFrame:
     summary_rows = []
     for frr in TARGET_FRRS:
-        sub = df[df["target_frr"] == frr].dropna(subset=["filtered_f1"])
-        full = df[df["target_frr"] == frr].dropna(subset=["full_f1"])
-        diffs = sub["filtered_f1"].values - full["full_f1"].values
+        # Pair by seed: keep only seeds where both arms have an F1.
+        sub = df[df["target_frr"] == frr].dropna(subset=["full_f1", "filtered_f1"])
+        full_f1 = sub["full_f1"].to_numpy()
+        filtered_f1 = sub["filtered_f1"].to_numpy()
+        diffs = filtered_f1 - full_f1
         if len(diffs) >= 3:
-            _, p_ttest = stats.ttest_rel(
-                full["full_f1"].values, sub["filtered_f1"].values
-            )
+            _, p_ttest = stats.ttest_rel(full_f1, filtered_f1)
             try:
-                _, p_wilcoxon = stats.wilcoxon(
-                    full["full_f1"].values, sub["filtered_f1"].values
-                )
+                _, p_wilcoxon = stats.wilcoxon(full_f1, filtered_f1)
             except ValueError:
                 p_wilcoxon = np.nan
             ci_low, ci_high = stats.t.interval(
@@ -87,13 +95,15 @@ def run_threshold_sensitivity(
 
     for seed_i in range(n_seeds):
         seed = 42 + seed_i
-        real = load_real(dataset_id, n=n_rows, seed=seed).reset_index(drop=True)
-        syn = generate(real, n_rows, seed, generator_type)
+        real, test, n_synthetic = utility_cohort(dataset_id, target, n_rows, seed)
+        syn = generate(real, n_synthetic, seed, generator_type)
         syn = syn[real.columns.intersection(syn.columns).tolist()]
 
-        util_full = utility_metrics(real, syn, target, seed)
+        util_full = utility_metrics_on_holdout(real, syn, test, target, seed)
         rmask = rule_mask(real, syn)
-        util_rule = utility_metrics(real, syn[rmask < 0.5], target, seed)
+        util_rule = utility_metrics_on_holdout(
+            real, syn[rmask < 0.5], test, target, seed
+        )
 
         hif_result = audit_hif(real, syn, seed=seed)
 
@@ -101,13 +111,15 @@ def run_threshold_sensitivity(
             mask = ~flags_at_frr(hif_result, frr)
             retention = float(mask.mean())
             util = (
-                utility_metrics(real, syn[mask], target, seed)
-                if mask.sum() > 10
+                utility_metrics_on_holdout(real, syn[mask], test, target, seed)
+                if mask.sum() >= 10
                 else {"f1": np.nan, "accuracy": np.nan}
             )
             rows.append(
                 {
                     "seed": seed,
+                    "n_real_train": len(real),
+                    "n_real_test": len(test),
                     "target_frr": frr,
                     "full_f1": util_full["f1"],
                     "rule_f1": util_rule["f1"],
