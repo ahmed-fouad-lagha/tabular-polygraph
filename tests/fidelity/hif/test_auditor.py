@@ -184,3 +184,31 @@ def test_rule_confidence_never_uses_calibration_rows():
     b = HIFAuditor().fit(real, calibration_data=cal_b)
     assert a.rules and a.rules == b.rules  # identical, whatever the calibration
     assert all(r["holdout_matches"] > 0 for r in a.rules[:3])
+
+
+def test_rule_statistics_report_each_rules_record_on_given_rows():
+    """kind = K1 iff group = a: genuine rows keep the rule, swapped rows break it."""
+    auditor = HIFAuditor(HIFConfig(random_state=0)).fit(_mixed(800, 0))
+    stats = auditor.rule_statistics(_mixed(400, 1))
+    assert len(stats) == len(auditor.rules) > 0
+    expected = {"support", "confidence", "holdout_confidence", "matches", "violations"}
+    assert expected <= set(stats.columns)
+
+    def exact(table):  # group -> kind holds exactly; x-bin -> kind only mostly
+        return table[
+            table["consequent"].str.startswith("kind=")
+            & table["antecedent"].str.contains("group=")
+        ]
+
+    assert not exact(stats).empty
+    assert (exact(stats)["empirical_confidence"] == 1.0).all()
+
+    broken = _mixed(400, 2)
+    broken["kind"] = np.where(broken["kind"] == "K1", "K2", "K1")
+    broken_stats = auditor.rule_statistics(broken)
+    assert (exact(broken_stats)["empirical_confidence"] < 0.1).all()
+
+
+def test_rule_statistics_need_a_fitted_auditor():
+    with pytest.raises(RuntimeError, match="fitted"):
+        HIFAuditor(HIFConfig()).rule_statistics(_mixed(10, 0))

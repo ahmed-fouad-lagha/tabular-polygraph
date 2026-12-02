@@ -107,6 +107,10 @@
   another target rate without refitting.
 - `hif_score` accepts a full `config=` and `calibration_data=`; options are
   applied with `build_hif_config`, and unknown options raise `TypeError`.
+- `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
+  confidence and held-out confidence, and its matches, violations and
+  empirical confidence on any rows (e.g. fresh genuine rows, to check that
+  the held-out confidence is calibrated).
 - HIF configuration modes are typed (`Literal`) and validated.
 - `HIFMetric` / `fidelity_report` pass the complete `HIFConfig` (previously only
   selected fields were forwarded); `fidelity_report(hif_config=...,
