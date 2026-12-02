@@ -70,6 +70,8 @@ DEFAULT_HIF_AGGREGATION: Aggregation = "geometric"
 DEFAULT_HIF_CALIBRATION_FRACTION: float = 0.2
 DEFAULT_HIF_TARGET_FRR: float = 0.05
 DEFAULT_LSE_MIN_HUB_GAIN: float = 0.01  # min normalised gain over majority
+# Hub gain must beat the majority guess significantly (one-sided z, 1%).
+DEFAULT_LSE_HUB_MIN_Z: float = 2.33
 DEFAULT_RULE_PENALTY: RulePenalty = "surprise"
 # Share of the fitting rows reserved to estimate rule confidence out of sample
 # (rules are mined on the rest).  Never the calibration rows: reusing those
@@ -128,6 +130,7 @@ class LSEConfig:
     cv_splits: int = DEFAULT_LSE_CV_SPLITS
     high_cardinality_cap: int = DEFAULT_LSE_HIGH_CARDINALITY_CAP
     min_hub_gain: float = DEFAULT_LSE_MIN_HUB_GAIN
+    hub_min_z: float = DEFAULT_LSE_HUB_MIN_Z
 
 
 @dataclass

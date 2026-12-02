@@ -79,3 +79,33 @@ def test_hub_sentinel_never_sees_its_own_column():
     for hub, clf in auditor.oracle.sentinels.items():
         own = set(auditor.oracle.encoder.feature_map[hub])
         assert own.isdisjoint(clf.feature_names_in_)
+
+
+def test_independent_columns_are_not_selected_as_hubs():
+    """Chance gains (~0.02-0.03 on 600 rows) must not make random columns hubs."""
+    import numpy as np
+
+    from tabular_polygraph._config import HIFConfig
+    from tabular_polygraph.fidelity.hif import HIFAuditor
+
+    selected = 0
+    for seed in range(5):
+        rng = np.random.default_rng(seed)
+        real = pd.DataFrame(
+            {c: rng.choice(["a", "b", "c"], 600) for c in ("u", "v", "w", "x")}
+        )
+        selected += len(HIFAuditor(HIFConfig(hubs=4)).fit(real).oracle.hubs)
+    assert selected == 0
+
+
+def test_dependent_columns_still_become_hubs():
+    import numpy as np
+
+    from tabular_polygraph.fidelity.hif import HIFAuditor
+
+    rng = np.random.default_rng(0)
+    x = rng.choice(["p", "q", "r"], 600)
+    noisy_y = np.where(rng.random(600) < 0.8, np.char.upper(x), "Z")
+    real = pd.DataFrame({"x": x, "y": noisy_y, "noise": rng.choice(["a", "b"], 600)})
+    hubs = HIFAuditor().fit(real).oracle.hubs
+    assert {"x", "y"} <= set(hubs) and "noise" not in hubs
