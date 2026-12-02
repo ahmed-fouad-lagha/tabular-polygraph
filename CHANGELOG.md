@@ -244,6 +244,13 @@
   each caught violation.  Whole rows are audited (previously only the
   identity columns), and the identities are those of the rule-check
   baseline (one definition instead of two).
+- Rule-calibration report (script 23, new): per mined rule its support,
+  mining and held-out confidence and its record on fresh genuine rows,
+  checked pooled (predicted against observed violations, since a handful of
+  fresh rows match each rule); the share of fresh genuine rows breaking at
+  least one rule next to HIF's calibrated false-rejection rate; and the
+  hard-veto and confidence-aware rule penalties compared on false
+  rejections and on planted errors.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
