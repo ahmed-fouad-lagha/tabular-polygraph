@@ -40,15 +40,7 @@ import argparse
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-from sklearn.metrics import (
-    average_precision_score,
-    f1_score,
-    precision_score,
-    recall_score,
-    roc_auc_score,
-)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -64,26 +56,19 @@ from _baselines import (
     LOFDetector,
     LongRulesDetector,
 )
-from _corruptions import CONTROL_TYPES, ERROR_TYPES
+from _detection import (
+    CORRUPTIONS,
+    ERROR_TYPES,
+    TARGET_FRR,
+    attribution_metrics,
+    corrupt,
+    detection_metrics,
+    hif_outputs,
+    split_real,
+)
 from _exp_utils import N_SEEDS, full_cohort, generate
 from tabular_polygraph.fidelity.hif.auditor import HIFAuditor
-from tabular_polygraph.fidelity.hif.calibration import flags_at_frr
 from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
-
-TARGET_FRR = 0.05
-SPLIT = (0.6, 0.2, 0.2)  # model, calibration, evaluation
-CORRUPTIONS = {**ERROR_TYPES, **CONTROL_TYPES}
-
-
-def split_real(
-    real: pd.DataFrame, seed: int
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """(model, calibration, evaluation) rows, disjoint."""
-    order = np.random.default_rng([seed, 1]).permutation(len(real))
-    n_model = int(round(SPLIT[0] * len(real)))
-    n_cal = int(round(SPLIT[1] * len(real)))
-    parts = np.split(order, [n_model, n_model + n_cal])
-    return tuple(real.iloc[p].reset_index(drop=True) for p in parts)  # type: ignore[return-value]
 
 
 def baselines(dataset: str, seed: int) -> dict[str, object]:
@@ -118,13 +103,7 @@ class Methods:
     def run(self, rows: pd.DataFrame) -> dict[str, dict]:
         """flags, scores (higher = more anomalous) and blamed column per row."""
         out = {}
-        result = self.hif.score(rows)
-        out["HIF"] = {
-            "flags": flags_at_frr(result, TARGET_FRR),
-            "scores": 1.0 - np.asarray(result["row_validity"], dtype=float),
-            "blamed": np.asarray(result["row_attribution"], dtype=object),
-            "layer": np.asarray(result["row_attribution_layer"], dtype=object),
-        }
+        out["HIF"] = hif_outputs(self.hif.score(rows))
         for name, det in self.detectors.items():
             attribution = det.detector.attribute(rows)
             out[name] = {
@@ -135,83 +114,6 @@ class Methods:
                 else attribution.idxmax(axis=1).to_numpy(dtype=object),
             }
         return out
-
-
-def detection_metrics(
-    marked: np.ndarray, flags: np.ndarray, scores: np.ndarray, kind: str
-) -> dict:
-    out = {
-        "n_marked": int(marked.sum()),
-        "n_flagged": int(flags.sum()),
-        "flag_rate_marked": float(flags[marked].mean()) if marked.any() else np.nan,
-        "flag_rate_unmarked": float(flags[~marked].mean())
-        if (~marked).any()
-        else np.nan,
-    }
-    both = marked.any() and (~marked).any()
-    if kind == "error" and both:
-        out.update(
-            precision=precision_score(marked, flags, zero_division=0.0),
-            recall=recall_score(marked, flags, zero_division=0.0),
-            f1=f1_score(marked, flags, zero_division=0.0),
-            roc_auc=float(roc_auc_score(marked, scores)),
-            pr_auc=float(average_precision_score(marked, scores)),
-        )
-    else:
-        out.update(
-            precision=np.nan, recall=np.nan, f1=np.nan, roc_auc=np.nan, pr_auc=np.nan
-        )
-    return out
-
-
-def attribution_metrics(
-    changed: pd.DataFrame, flags: np.ndarray, blamed: np.ndarray | None
-) -> dict:
-    """Share of flagged corrupted rows whose blamed column was changed, and
-    the share a uniformly random column would reach on the same rows."""
-    marked = changed.any(axis=1).to_numpy()
-    rows = np.flatnonzero(marked & flags)
-    if blamed is None or not len(rows):
-        return {
-            "attribution_accuracy": np.nan,
-            "attribution_random": np.nan,
-            "n_attributed": 0,
-        }
-    cols = list(changed.columns)
-    hits = [
-        blamed[r] in cols and bool(changed.iat[r, cols.index(blamed[r])]) for r in rows
-    ]
-    return {
-        "attribution_accuracy": float(np.mean(hits)),
-        "attribution_random": float(changed.iloc[rows].mean(axis=1).mean()),
-        "n_attributed": len(rows),
-    }
-
-
-def corrupt(
-    strategy: str,
-    rows: pd.DataFrame,
-    reference: pd.DataFrame,
-    pool: pd.DataFrame,
-    level: float,
-    seed: int,
-    cohort: str,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """One cell's corrupted cohort and changed cells, on its own random stream.
-
-    Values are drawn from the model rows; ``real_shifted`` draws genuine rows
-    from ``pool`` (the evaluation rows, which no method saw).
-    """
-    rng = np.random.default_rng(
-        [
-            seed,
-            ["real", "synthetic"].index(cohort),
-            list(CORRUPTIONS).index(strategy),
-            round(level * 1000),
-        ]
-    )
-    source = pool if strategy == "real_shifted" else reference
-    return CORRUPTIONS[strategy](rows, source, level, rng)
 
 
 def run_seed(dataset: str, n_rows: int, seed: int, levels: list[float]):
