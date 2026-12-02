@@ -175,3 +175,12 @@ def test_results_report_rule_holdout_statistics():
     assert {"support", "confidence", "holdout_confidence", "holdout_support"} <= set(
         res["rules"][0]
     )
+
+
+def test_rule_confidence_never_uses_calibration_rows():
+    real = _mixed(800, 8)
+    cal_a, cal_b = _mixed(300, 9), _mixed(300, 10)
+    a = HIFAuditor().fit(real, calibration_data=cal_a)
+    b = HIFAuditor().fit(real, calibration_data=cal_b)
+    assert a.rules and a.rules == b.rules  # identical, whatever the calibration
+    assert all(r["holdout_matches"] > 0 for r in a.rules[:3])

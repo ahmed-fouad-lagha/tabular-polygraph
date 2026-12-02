@@ -72,6 +72,10 @@ DEFAULT_HIF_CALIBRATION_FRACTION: float = 0.2
 DEFAULT_HIF_TARGET_FRR: float = 0.05
 DEFAULT_LSE_MIN_HUB_GAIN: float = 0.01  # min normalised gain over majority
 DEFAULT_RULE_PENALTY: RulePenalty = "surprise"
+# Share of the fitting rows reserved to estimate rule confidence out of sample
+# (rules are mined on the rest).  Never the calibration rows: reusing those
+# would break the exchangeability behind the false-rejection guarantee.
+DEFAULT_RULE_HOLDOUT_FRACTION: float = 0.25
 
 
 def _check_choice(owner: str, name: str, value: Any, literal: Any) -> None:
@@ -138,9 +142,14 @@ class RulesConfig:
     min_lift: float = DEFAULT_RULE_MIN_LIFT
     max_antecedents: int = DEFAULT_RULE_MAX_ANTECEDENTS
     penalty: RulePenalty = DEFAULT_RULE_PENALTY
+    holdout_fraction: float = DEFAULT_RULE_HOLDOUT_FRACTION
 
     def __post_init__(self) -> None:
         _check_choice("RulesConfig", "penalty", self.penalty, RulePenalty)
+        if not 0.0 <= self.holdout_fraction < 1.0:
+            raise ValueError(
+                f"RulesConfig.holdout_fraction={self.holdout_fraction}; need 0 <= x < 1"
+            )
 
 
 @dataclass
