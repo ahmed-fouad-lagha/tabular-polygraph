@@ -118,3 +118,23 @@ def test_fresh_draws_are_mostly_authentic_and_far_ones_fully():
     X = _cloud(400, 9)
     assert authenticity_score(X, _cloud(400, 10)) > 0.4
     assert authenticity_score(X, _cloud(400, 11, shift=50.0)) == 1.0
+
+
+def test_scores_stay_in_the_unit_interval_on_badly_mismatched_data():
+    """The precision and recall curves rise with alpha, so the scores cannot
+    go below 0 (the report contract is [0, 1]); checked on far, collapsed,
+    dispersed and single-point synthetic data."""
+    import numpy as np
+
+    from tabular_polygraph.fidelity.metrics.alpha_beta import alpha_beta_scores
+
+    rng = np.random.default_rng(0)
+    real = rng.normal(size=(200, 3))
+    for synthetic in (
+        rng.normal(loc=15.0, size=(200, 3)),
+        rng.normal(scale=0.05, size=(200, 3)),
+        rng.normal(scale=30.0, size=(200, 3)),
+        np.repeat(rng.normal(size=(1, 3)) * 3, 200, axis=0),
+    ):
+        a, b = alpha_beta_scores(real, synthetic)
+        assert 0.0 <= a <= 1.0 and 0.0 <= b <= 1.0
