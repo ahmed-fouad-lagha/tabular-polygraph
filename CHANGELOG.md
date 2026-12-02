@@ -126,6 +126,11 @@
   check, so scores could rest on almost no rows.
 - A real holdout lacking evaluated columns raises a `ValueError` naming
   them, instead of a bare `KeyError` that aborted the report.
+- Fix: CTGAN and TVAE declare column types from the data types instead of
+  SDV's name-based detection, which took Census `state` for an
+  administrative unit and Supermarket `city` for a city and replaced both
+  with invented values ("Alabama", "Abbottfort") rather than learning them.
+  Every CTGAN/TVAE cohort on those datasets was affected (TV complement 0).
 - `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
   confidence and held-out confidence, and its matches, violations and
   empirical confidence on any rows (e.g. fresh genuine rows, to check that

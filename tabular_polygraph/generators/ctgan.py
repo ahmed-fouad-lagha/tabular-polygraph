@@ -12,7 +12,7 @@ from typing import Any
 
 import pandas as pd
 
-from .base import BaseGenerator
+from .base import BaseGenerator, sdv_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,6 @@ class CTGANGenerator(BaseGenerator):
 
     def fit(self, data: pd.DataFrame) -> "CTGANGenerator":
         self._require_sdv()
-        from sdv.metadata import SingleTableMetadata
         from sdv.single_table import CTGANSynthesizer
 
         self._record_schema(data)
@@ -52,8 +51,7 @@ class CTGANGenerator(BaseGenerator):
             warnings.filterwarnings("ignore", message=".*SingleTableMetadata.*")
             warnings.filterwarnings("ignore", message=".*save_to_json.*")
 
-            metadata = SingleTableMetadata()
-            metadata.detect_from_dataframe(data[self._columns])
+            metadata = sdv_metadata(data[self._columns])
 
             self._model = CTGANSynthesizer(
                 metadata=metadata,
