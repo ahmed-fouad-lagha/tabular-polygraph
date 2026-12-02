@@ -1,10 +1,10 @@
 """
-tabular_polygraph.generators.tabddpm
-------------------------------------
+tabular_polygraph.generators.tabddpm.generator
+----------------------------------------------
 TabDDPM (Kotelnikov et al., ICML 2023): Gaussian diffusion on quantile-
 normalised numeric columns and multinomial diffusion on categorical columns.
 
-The model is in ``_tabddpm_model``, checked against the reference
+The model is in ``model``, checked against the reference
 implementation: the TabDDPM baseline of TabSyn (Zhang et al., ICLR 2024),
 which is the authors' code (yandex-research/tab-ddpm) without label
 conditioning.  Data handling and the training loop follow that code:
@@ -40,7 +40,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .base import BaseGenerator
+from ..base import BaseGenerator
 
 # Integer-valued numeric columns with at most this many distinct training
 # values are snapped to the nearest training value after sampling.
@@ -190,7 +190,7 @@ class TabDDPMGenerator(BaseGenerator):
     def fit(self, data: pd.DataFrame) -> TabDDPMGenerator:
         from sklearn.preprocessing import QuantileTransformer
 
-        from ._tabddpm_model import GaussianMultinomialDiffusion
+        from .model import GaussianMultinomialDiffusion
 
         torch = self._torch()
         self._record_schema(data)

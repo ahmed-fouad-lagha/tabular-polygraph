@@ -15,7 +15,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from tabular_polygraph.generators._tabddpm_model import (  # noqa: E402
+from tabular_polygraph.generators.tabddpm.model import (  # noqa: E402
     GaussianMultinomialDiffusion,
     index_to_log_onehot,
 )
@@ -107,7 +107,7 @@ def test_ancestral_sample_under_the_same_seed(model):
 
 def test_middle_layers_must_be_equal():
     """rtdl ``MLP.make_baseline``'s constraint, which the reference enforces."""
-    from tabular_polygraph.generators._tabddpm_model import mlp
+    from tabular_polygraph.generators.tabddpm.model import mlp
 
     mlp(4, (8, 16, 16, 8), 4)
     with pytest.raises(ValueError, match="middle layers"):
