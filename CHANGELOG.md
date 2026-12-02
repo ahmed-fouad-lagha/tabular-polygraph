@@ -251,6 +251,13 @@
   least one rule next to HIF's calibrated false-rejection rate; and the
   hard-veto and confidence-aware rule penalties compared on false
   rejections and on planted errors.
+- The representation-drift audit (script 18) no longer adds a derived
+  age-quartile column to the data the generator and HIF see (age groups are
+  training quartiles, for reporting only); it uses the leakage-free
+  benchmark frames and reports, per group, the share shift against a random
+  filter at the same retention, HIF's flag rate on synthetic rows, and its
+  false-rejection rate on held-out genuine rows.  Gaps compare groups with
+  at least 30 rows.
 - One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
   for every experiment whose downstream-utility differences are tested
   pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
