@@ -47,3 +47,46 @@ class TestAlphaPrecisionBetaRecall:
         assert X.shape == (3, 4)
         assert X_s.shape == (3, 4)
         assert X.dtype == float
+
+
+def _cloud(n, seed, shift=0.0):
+    rng = np.random.default_rng(seed)
+    return rng.normal(size=(n, 4)) + shift
+
+
+def test_beta_recall_matches_definition_on_identical_data():
+    from tabular_polygraph.fidelity.metrics.alpha_beta import alpha_beta_scores
+
+    X = _cloud(400, 0)
+    alpha, beta = alpha_beta_scores(X, X.copy())
+    assert alpha > 0.95 and beta > 0.95  # perfect copy covers everything
+
+
+def test_beta_recall_collapses_with_mode_collapse():
+    from tabular_polygraph.fidelity.metrics.alpha_beta import alpha_beta_scores
+
+    X = _cloud(400, 1)
+    _, beta = alpha_beta_scores(X, np.repeat(X[:1], len(X), axis=0))
+    assert beta < 0.05  # one repeated row covers (almost) no real point
+
+
+def test_beta_recall_drops_when_half_the_support_is_missing():
+    from tabular_polygraph.fidelity.metrics.alpha_beta import alpha_beta_scores
+
+    X = _cloud(600, 2)
+    full = _cloud(600, 3)
+    half = full[full[:, 0] > 0]
+    half = half[np.random.default_rng(4).integers(0, len(half), len(X))]
+    _, beta_full = alpha_beta_scores(X, full)
+    _, beta_half = alpha_beta_scores(X, half)
+    assert beta_half < beta_full - 0.1
+
+
+def test_beta_requires_nearest_neighbour_condition():
+    """A synthetic cloud displaced far from every real point covers nothing,
+    even though its shape (and hence its own quantile radii) matches."""
+    from tabular_polygraph.fidelity.metrics.alpha_beta import alpha_beta_scores
+
+    X = _cloud(400, 5)
+    _, beta = alpha_beta_scores(X, _cloud(400, 6, shift=50.0))
+    assert beta < 0.05

@@ -62,6 +62,54 @@ def _encode(real: pd.DataFrame, syn: pd.DataFrame) -> tuple[np.ndarray, np.ndarr
     return real_t.astype(float), syn_t.astype(float)
 
 
+def alpha_beta_scores(
+    X: np.ndarray, X_syn: np.ndarray, n_steps: int = DEFAULT_ALPHA_BETA_N_STEPS
+) -> tuple[float, float]:
+    """alpha-precision and beta-recall (Alaa et al., ICML 2022), naive variant.
+
+    A line-by-line port of synthcity's ``AlphaPrecision.metrics`` (v0.2.12)
+    on already-encoded matrices of equal length, without the one-class
+    embedding:
+
+    * alpha-precision: share of synthetic points within the alpha-quantile
+      radius of the real data around the real centre, compared with alpha.
+    * beta-recall: a real point counts as covered when its nearest synthetic
+      point is closer than its nearest other real point *and* lies within the
+      beta-quantile radius (around the synthetic centre) of the distances of
+      those nearest synthetic points.
+
+    Each curve is summarised as ``1 - sum|alpha - curve| / sum(alpha)``.
+    """
+    alphas = np.linspace(0, 1, n_steps)
+    emb_center = np.mean(X, axis=0)
+    synth_center = np.mean(X_syn, axis=0)
+
+    radii = np.quantile(np.sqrt(np.sum((X - emb_center) ** 2, axis=1)), alphas)
+    synth_to_center = np.sqrt(np.sum((X_syn - emb_center) ** 2, axis=1))
+
+    real_to_real = NearestNeighbors(n_neighbors=2, p=2).fit(X).kneighbors(X)[0][:, 1]
+    real_to_synth, real_to_synth_idx = (
+        NearestNeighbors(n_neighbors=1, p=2).fit(X_syn).kneighbors(X)
+    )
+    real_to_synth = real_to_synth[:, 0]
+    real_synth_closest_d = np.sqrt(
+        np.sum((X_syn[real_to_synth_idx[:, 0]] - synth_center) ** 2, axis=1)
+    )
+    closest_synth_radii = np.quantile(real_synth_closest_d, alphas)
+
+    precision_curve = np.array([(synth_to_center <= r).mean() for r in radii])
+    coverage_curve = np.array(
+        [
+            ((real_to_synth <= real_to_real) & (real_synth_closest_d <= r)).mean()
+            for r in closest_synth_radii
+        ]
+    )
+    denom = np.sum(alphas)
+    alpha_precision = 1 - np.sum(np.abs(alphas - precision_curve)) / denom
+    beta_recall = 1 - np.sum(np.abs(alphas - coverage_curve)) / denom
+    return float(alpha_precision), float(beta_recall)
+
+
 @register
 class AlphaBeta(Metric):
     name = "alpha_beta"
@@ -95,33 +143,11 @@ class AlphaBeta(Metric):
         if n < DEFAULT_ALPHA_BETA_MIN_ROWS or len(X_syn) != n:
             return {"alpha_precision": None, "beta_recall": None, "authenticity": None}
 
-        emb_center = np.mean(X, axis=0)
-        alphas = np.linspace(0, 1, DEFAULT_ALPHA_BETA_N_STEPS)
-        Radii = np.quantile(np.sqrt(np.sum((X - emb_center) ** 2, axis=1)), alphas)
-        synth_to_center = np.sqrt(np.sum((X_syn - emb_center) ** 2, axis=1))
-
-        nbrs_real = NearestNeighbors(n_neighbors=1, n_jobs=None, p=2).fit(X)
+        alpha_precision, beta_recall = alpha_beta_scores(X, X_syn)
+        nbrs_real = NearestNeighbors(n_neighbors=1, p=2).fit(X)
         synth_to_real_d = nbrs_real.kneighbors(X_syn)[0][:, 0]
-
-        nbrs_synth = NearestNeighbors(n_neighbors=2, n_jobs=None, p=2).fit(X_syn)
+        nbrs_synth = NearestNeighbors(n_neighbors=2, p=2).fit(X_syn)
         synth_to_synth_d = nbrs_synth.kneighbors(X_syn)[0][:, 1]
-
-        nbrs_synth_idx = NearestNeighbors(n_neighbors=1, n_jobs=None, p=2).fit(X_syn)
-        real_synth_idx = nbrs_synth_idx.kneighbors(X, return_distance=False).reshape(-1)
-        real_synth_closest_d = np.sqrt(
-            np.sum((X_syn[real_synth_idx] - emb_center) ** 2, axis=1)
-        )
-
-        precision_curve = [(synth_to_center <= r).mean() for r in Radii]
-        coverage_curve = [(real_synth_closest_d <= r).mean() for r in Radii]
-
-        denom = np.sum(alphas) or 1.0
-        alpha_precision = max(
-            0, 1 - np.sum(np.abs(alphas - np.array(precision_curve))) / denom
-        )
-        beta_recall = max(
-            0, 1 - np.sum(np.abs(alphas - np.array(coverage_curve))) / denom
-        )
         authenticity = float((synth_to_real_d < synth_to_synth_d).mean())
 
         return {
