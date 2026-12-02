@@ -50,7 +50,6 @@ class NeighborInvariantContinuity:
         self.latent_scaler = StandardScaler(with_mean=False)
         self.encoder = ManifoldEncoder()
         self.random_state = random_state
-        self._collapsed: dict[str, bool] = {}
         # Other numeric columns used as extra predictors (leave-one-out).
         self.numeric_context_cols: list[str] = []
         self.numeric_context_scaler: StandardScaler | None = None
@@ -172,6 +171,12 @@ class NeighborInvariantContinuity:
             random_state=self.random_state,
         )
         y_oof = cross_val_predict(make_regressor(), latent_valid, y_scaled, cv=folds)
+        if float(np.std(y_oof)) < cfg.collapse_threshold:
+            # Near-constant out-of-fold predictions: the other columns carry
+            # no conditional signal for this one, so it is not audited.
+            if verbose:
+                logger.debug(f"Variable '{column_name}' skipped (no signal).")
+            return
         residuals = np.abs(y_scaled - y_oof)
 
         reg = make_regressor()
@@ -189,9 +194,6 @@ class NeighborInvariantContinuity:
         self.gamma_scalings[column_name] = max(
             max(p_gamma, 2.0 * self.z_thresholds[column_name]), 3.0 * mad, 0.1
         )
-        # A column whose out-of-fold predictions are nearly constant carries
-        # no conditional signal; it is excluded from scoring.
-        self._collapsed[column_name] = float(np.std(y_oof)) < cfg.collapse_threshold
 
     def fit(
         self,
@@ -252,8 +254,6 @@ class NeighborInvariantContinuity:
         self.column_penalties = {}
         self.column_raw = {}
 
-        collapse_penalty = self.config.collapse_penalty if self.config else 0.6
-
         for col in continuous_df.columns:
             if col not in self.regressors:
                 continue
@@ -270,17 +270,11 @@ class NeighborInvariantContinuity:
             y_pred = self.regressors[col].predict(latent_valid)
             residuals = np.abs(y_scaled - y_pred)
 
-            col_penalty = np.zeros(len(y))
             col_raw = np.zeros(len(y))
-
-            if self._collapsed.get(col, False):
-                col_penalty[valid_mask] = collapse_penalty
-            else:
-                threshold = self.z_thresholds[col]
-                gamma = self.gamma_scalings[col]
-                if threshold > 0:
-                    col_raw[valid_mask] = (residuals - threshold) / gamma
-                    col_penalty[valid_mask] = np.clip(col_raw[valid_mask], 0, 1)
+            col_raw[valid_mask] = (residuals - self.z_thresholds[col]) / (
+                self.gamma_scalings[col]
+            )
+            col_penalty = np.clip(col_raw, 0, 1)
             self.column_raw[col] = col_raw
 
             self.column_penalties[col] = col_penalty

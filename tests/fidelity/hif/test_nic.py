@@ -126,3 +126,21 @@ def test_residual_thresholds_hold_on_fresh_real_rows():
         rates.append(float((resid > nic.z_thresholds[col]).mean()))
     assert 0.02 <= np.mean(rates) <= 0.08, rates
     assert max(rates) <= 0.10, rates
+
+
+def test_exactly_determined_column_is_still_audited():
+    """A column fully determined by another (here an exact copy) has residual
+    threshold ~0; it must still be scored, not silently skipped."""
+    import numpy as np
+    import pandas as pd
+
+    from tabular_polygraph.fidelity.hif import hif_score
+
+    rng = np.random.default_rng(0)
+    g = rng.choice(["a", "b"], 1500)
+    x = rng.integers(0, 50, 1500).astype(float)
+    real = pd.DataFrame({"g": g, "x": x, "x_copy": x})
+    broken = real.iloc[1000:].copy()
+    broken["x_copy"] = rng.permutation(broken["x_copy"].to_numpy())
+    res = hif_score(real.iloc[:1000], broken, ablation_mode="nic_only")
+    assert res["violation_rate"] > 0.8

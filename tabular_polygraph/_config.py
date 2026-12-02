@@ -29,7 +29,6 @@ DEFAULT_NIC_LATENT_DIM_CAP: int = 32
 DEFAULT_NIC_Z_PERCENTILE: int = 95
 DEFAULT_NIC_GAMMA_PERCENTILE: int = 98
 DEFAULT_NIC_COLLAPSE_THRESHOLD: float = 0.1
-DEFAULT_NIC_COLLAPSE_PENALTY: float = 0.6
 DEFAULT_NIC_MAX_ITER: int = 100
 DEFAULT_NIC_MAX_DEPTH: int = 5
 DEFAULT_NIC_LEARNING_RATE: float = 0.1
@@ -111,7 +110,6 @@ class NICConfig:
     z_percentile: int = DEFAULT_NIC_Z_PERCENTILE
     gamma_percentile: int = DEFAULT_NIC_GAMMA_PERCENTILE
     collapse_threshold: float = DEFAULT_NIC_COLLAPSE_THRESHOLD
-    collapse_penalty: float = DEFAULT_NIC_COLLAPSE_PENALTY
     max_iter: int = DEFAULT_NIC_MAX_ITER
     max_depth: int = DEFAULT_NIC_MAX_DEPTH
     learning_rate: float = DEFAULT_NIC_LEARNING_RATE
