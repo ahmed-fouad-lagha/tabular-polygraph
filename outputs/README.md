@@ -1,21 +1,20 @@
-# Output layout
+# Experiment outputs
 
-## Error-detection experiments
+Every script in `scripts/` writes its results here (`--output-dir`, default
+`outputs`).  The results of the originally submitted manuscript are those of
+release v1.0.0 (git tag `v1.0.0`, Zenodo DOI 10.5281/zenodo.24664527); git
+history records how each file changed since.  Run logs go to `logs/`, which is
+not tracked.
 
-`scripts/05_heldout_error_baselines.py` runs HIF and every baseline
-(`scripts/_baselines`) on the same split, all calibrated to the same
-false-rejection rate on held-out real rows, and writes three files per
-dataset:
+| Script | Files |
+|---|---|
+| 03 cross-architecture benchmark | `full_benchmark.csv`, `full_benchmark_errors.csv` (failed cells, retried on rerun), `full_benchmark_summary.csv` |
+| 05 error detection, all methods at one false-rejection rate | `detection_<dataset>_raw.csv`, `_summary.csv`, `_genuine_frr.csv` |
+| 06 component and aggregator ablation | `ablation_detection_<dataset>_*.csv`, `ablation_utility_<dataset>_<generator>_*.csv` |
+| 09 identity-violating rows per method | `identity_verification_raw.csv`, `_summary.csv` |
+| 18 representation drift | `representation_drift_raw.csv`, `_groups.csv`, `_summary.csv` |
+| 19-22 leakage-free utility | `leakage_free/` |
+| 23 rule calibration | `rule_calibration_raw.csv`, `_rules.csv`, `_summary.csv`, `_check.csv` |
 
-- detection_<dataset>_raw.csv: per seed, cohort (real / synthetic),
-  corruption, level and method: precision, recall, F1, ROC-AUC, PR-AUC, flag
-  rates, and attribution accuracy against a random column.
-- detection_<dataset>_summary.csv: means and standard errors over seeds.
-- detection_<dataset>_genuine_frr.csv: each method's measured false-rejection
-  rate on untouched genuine rows, and the HIF layer behind each such flag.
-
-    python scripts/05_heldout_error_baselines.py --dataset census_acs --output-dir outputs/detection
-
-The heldout_census_acs/ and heldout_online_purchases/ directories hold the
-v1.0.0 results of the earlier protocol (oracle contamination thresholds) and
-are replaced when the experiments are rerun.
+Scripts that checkpoint (03, 19-22) resume from the files they find here, so
+a file from another protocol must not be left in place.
