@@ -44,6 +44,23 @@ def _code_text(value) -> str:
     return str(int(as_float)) if as_float.is_integer() else str(value)
 
 
+def categorical_text(frame: pd.DataFrame) -> pd.DataFrame:
+    """Categorical (non-numeric, non-boolean) columns in text form.
+
+    Values such as the integer categories of a ``category`` column become
+    their code text (``_code_text``); missing values stay missing.  The real
+    frame is put in this form before ``align_to_reference`` aligns the
+    synthetic frame to it, so both compare as text.
+    """
+    out = frame.copy()
+    for col in frame.columns:
+        s = frame[col]
+        if pd.api.types.is_bool_dtype(s) or pd.api.types.is_numeric_dtype(s):
+            continue
+        out[col] = s.map(lambda v: v if pd.isna(v) else _code_text(v)).astype(object)
+    return out
+
+
 def align_to_reference(real: pd.DataFrame, synthetic: pd.DataFrame) -> pd.DataFrame:
     """Give the synthetic frame the real frame's representation, per column.
 
@@ -59,6 +76,8 @@ def align_to_reference(real: pd.DataFrame, synthetic: pd.DataFrame) -> pd.DataFr
       that cannot be parsed).
 
     Missing values stay missing; other columns are returned unchanged.
+    ``real`` is expected with its categorical columns in text form
+    (``categorical_text``).
     """
     import warnings
 

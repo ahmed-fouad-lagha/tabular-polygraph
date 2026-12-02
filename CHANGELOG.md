@@ -107,6 +107,11 @@
   another target rate without refitting.
 - `hif_score` accepts a full `config=` and `calibration_data=`; options are
   applied with `build_hif_config`, and unknown options raise `TypeError`.
+- Fix: real categorical columns holding non-string values (e.g. a
+  `category` column with integer categories) are put in text form before
+  the synthetic frame is aligned to them; the aligned synthetic values were
+  text, so the two no longer matched (TV complement 0, beta-recall near 0,
+  an exact copy reported as authentic).
 - `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
   confidence and held-out confidence, and its matches, violations and
   empirical confidence on any rows (e.g. fresh genuine rows, to check that

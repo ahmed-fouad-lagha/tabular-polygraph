@@ -26,6 +26,7 @@ from tabular_polygraph._utils import (
     DEFAULT_DROP_LIST,
     align_to_reference,
     categorical_columns,
+    categorical_text,
     numeric_columns,
 )
 
@@ -276,8 +277,9 @@ class FidelityPipeline:
         t0 = time.time()
         self._metric_failures = []
         cols = _shared_columns(real, synthetic, self.config.columns)
-        real = real[cols].copy()
-        # Compare like with like: e.g. codes "06" vs 6 after a CSV round trip.
+        # Compare like with like: categorical values as text in both frames
+        # (e.g. integer categories), codes "06" vs 6 after a CSV round trip.
+        real = categorical_text(real[cols])
         syn = align_to_reference(real, synthetic[cols])
         if real_holdout is not None:
             real_holdout = align_to_reference(real, real_holdout[cols])
