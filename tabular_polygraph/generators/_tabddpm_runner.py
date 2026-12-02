@@ -37,14 +37,45 @@ def _seed_everything(seed: int) -> None:
     torch.manual_seed(seed)
 
 
+SYNTHCITY_VERSION = "0.2.12"  # the column-typing patch relies on its internals
+
+
+def _categorical_columns(df: pd.DataFrame) -> list[str]:
+    """Categorical = not numeric by dtype (as the dataset defines it)."""
+    return [
+        c
+        for c in df.columns
+        if not pd.api.types.is_numeric_dtype(df[c]) or pd.api.types.is_bool_dtype(df[c])
+    ]
+
+
 def _fit(args: argparse.Namespace) -> None:
+    """Fit TabDDPM with explicitly declared column types.
+
+    synthcity infers types by counting values: a column with more than 10
+    distinct values is treated as continuous, so categorical columns such as
+    US states (51 codes) would be diffused as Gaussian noise over arbitrary
+    integer codes.  The original TabDDPM declares categorical columns and
+    always models them with multinomial diffusion; this runner does the same
+    by passing the categorical columns to the encoder and to the model.
+    """
+    from importlib.metadata import version
+
+    import synthcity.plugins.core.models.tabular_ddpm as ddpm_model
     from synthcity.plugins import Plugins
     from synthcity.plugins.core.dataloader import GenericDataLoader
     from synthcity.plugins.core.models.tabular_encoder import TabularEncoder
     from synthcity.utils.serialization import save_to_file
 
+    if version("synthcity") != SYNTHCITY_VERSION:
+        raise SystemExit(
+            f"synthcity {SYNTHCITY_VERSION} required (column typing patch), "
+            f"found {version('synthcity')}"
+        )
+
     _seed_everything(args.seed)
     real = pd.read_parquet(args.data)
+    categorical = _categorical_columns(real)
     t0 = time.time()
     plugin = Plugins().get(
         "ddpm",
@@ -60,18 +91,47 @@ def _fit(args: argparse.Namespace) -> None:
         random_state=args.seed,
         workspace=Path(tempfile.mkdtemp(prefix="tabddpm_ws_")),
     )
-    if args.encoder != "quantile":
-        # synthcity always injects ``random_state`` into the continuous-encoder
-        # parameters, which scalers such as MinMaxScaler reject.
-        plugin.encoder = TabularEncoder(
-            continuous_encoder=args.encoder,
-            cont_encoder_params={},
-            categorical_encoder="none",
-            cat_encoder_params={},
-        )
-    plugin.fit(GenericDataLoader(real))
+
+    class _TypedEncoder(TabularEncoder):
+        """synthcity's encoder with the categorical columns declared."""
+
+        def fit(self, raw_data, discrete_columns=None):  # type: ignore[override]
+            return super().fit(raw_data, discrete_columns=categorical)
+
+    # synthcity injects ``random_state`` into the continuous-encoder params;
+    # only the quantile transformer accepts it.
+    plugin.encoder = _TypedEncoder(
+        continuous_encoder=args.encoder,
+        cont_encoder_params=(
+            {"random_state": args.seed} if args.encoder == "quantile" else {}
+        ),
+        categorical_encoder="none",
+        cat_encoder_params={},
+    )
+
+    def declared_discrete(X, max_classes=10, return_counts=False):
+        cols = [c for c in categorical if c in X.columns]
+        return [(c, int(X[c].nunique())) for c in cols] if return_counts else cols
+
+    original = ddpm_model.discrete_columns
+    ddpm_model.discrete_columns = declared_discrete
+    try:
+        plugin.fit(GenericDataLoader(real))
+    finally:
+        ddpm_model.discrete_columns = original
     save_to_file(args.model, plugin)
-    print(json.dumps({"fit_seconds": round(time.time() - t0, 1)}))
+
+    diffusion = plugin.model.diffusion
+    print(
+        json.dumps(
+            {
+                "fit_seconds": round(time.time() - t0, 1),
+                "categorical": categorical,
+                "n_numerical": int(diffusion.num_numerics),
+                "category_sizes": [int(k) for k in diffusion.num_classes if k > 0],
+            }
+        )
+    )
 
 
 def _sample(args: argparse.Namespace) -> None:

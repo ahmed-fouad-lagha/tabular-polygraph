@@ -112,7 +112,13 @@
   selected fields were forwarded); `fidelity_report(hif_config=...,
   hif_target_frr=...)` and the `--hif-target-frr` CLI option.
 - New `TabDDPMGenerator` (synthcity), run in a separate environment; available
-  as `--generator tabddpm`.
+  as `--generator tabddpm`.  Column types are declared (categorical = not
+  numeric by dtype), as in the original TabDDPM: synthcity alone treats any
+  column with more than 10 values as continuous, so e.g. US states or
+  occupations would be diffused as Gaussian noise over arbitrary integer
+  codes.  The runner requires synthcity 0.2.12 and reports the types used
+  (`TabDDPMGenerator.fit_info`).  Unconditional, like the other generators
+  (the original conditions on the class label).
 
 ### Experiments
 - CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).

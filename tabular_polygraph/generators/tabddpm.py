@@ -76,6 +76,8 @@ class TabDDPMGenerator(BaseGenerator):
         weakref.finalize(self, shutil.rmtree, self._workdir, ignore_errors=True)
         self._model_path = self._workdir / "model.pkl"
         self.fit_seconds: float | None = None
+        # Runner report of the fit: time and the column types the model used.
+        self.fit_info: dict = {}
         self.loss_values: pd.DataFrame | None = None
 
     def _interpreter(self) -> str:
@@ -123,7 +125,8 @@ class TabDDPMGenerator(BaseGenerator):
         data_path = self._workdir / "train.parquet"
         data[self._columns].reset_index(drop=True).to_parquet(data_path, index=False)
         out = self._run("fit", str(data_path), str(self._model_path), *self.fit_args())
-        self.fit_seconds = json.loads(out.strip().splitlines()[-1])["fit_seconds"]
+        self.fit_info = json.loads(out.strip().splitlines()[-1])
+        self.fit_seconds = self.fit_info["fit_seconds"]
         self._fitted = True
         return self
 
