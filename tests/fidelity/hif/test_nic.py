@@ -144,3 +144,31 @@ def test_exactly_determined_column_is_still_audited():
     broken["x_copy"] = rng.permutation(broken["x_copy"].to_numpy())
     res = hif_score(real.iloc[:1000], broken, ablation_mode="nic_only")
     assert res["violation_rate"] > 0.8
+
+
+def test_hif_is_identical_across_blas_thread_counts():
+    """Regression: the SVD of NIC differed by ~1e-13 between BLAS thread
+    counts, which flipped tree splits and flags (seen on Supermarket Sales)."""
+    import sys
+    from pathlib import Path
+
+    import numpy as np
+    import pytest
+    from threadpoolctl import threadpool_limits
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+    from _exp_utils import full_cohort, generate
+    from tabular_polygraph._config import HIFConfig
+    from tabular_polygraph.fidelity.hif import HIFAuditor
+
+    try:
+        real = full_cohort("supermarket_sales", 2000, 42)
+    except (FileNotFoundError, ValueError) as exc:
+        pytest.skip(str(exc))
+    synthetic = generate(real, len(real), 42, "gaussian")[real.columns]
+    validity = []
+    for threads in (1, 4):
+        with threadpool_limits(limits=threads, user_api="blas"):
+            auditor = HIFAuditor(HIFConfig(random_state=42)).fit(real)
+            validity.append(auditor.score(synthetic)["row_validity"])
+    np.testing.assert_array_equal(validity[0], validity[1])

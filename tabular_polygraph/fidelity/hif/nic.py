@@ -31,6 +31,13 @@ __all__ = [
 ]
 
 MIN_CV_FOLDS = 2
+# The SVD's floating-point sums depend on the BLAS thread count and CPU, so
+# latent features differ by ~1e-13 between machines; a tree split between two
+# nearly equal values then goes either way and flips flags.  Rounding the
+# latent features removes that noise and makes NIC reproducible across thread
+# counts and machines; 1e-6 is far below any meaningful difference in
+# standardised features.
+LATENT_DECIMALS = 6
 
 
 class NeighborInvariantContinuity:
@@ -114,7 +121,7 @@ class NeighborInvariantContinuity:
             random_state=self.random_state,
         )
         x_scaled = self.latent_scaler.fit_transform(x_encoded)
-        latent = self.pca.fit_transform(x_scaled)
+        latent = np.round(self.pca.fit_transform(x_scaled), LATENT_DECIMALS)
         if verbose:
             logger.debug(f"Spectral Embedding done ({n_comp} components).")
 
@@ -248,7 +255,7 @@ class NeighborInvariantContinuity:
             else:
                 x_aligned = self.encoder.transform(categorical_df)
             x_scaled = self.latent_scaler.transform(x_aligned)
-            latent = self.pca.transform(x_scaled)
+            latent = np.round(self.pca.transform(x_scaled), LATENT_DECIMALS)
         numeric_ctx = self._scale_numeric_context(numeric_context, fit=False)
         row_penalties = np.zeros(len(continuous_df))
         self.column_penalties = {}
