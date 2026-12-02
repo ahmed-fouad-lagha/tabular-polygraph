@@ -24,6 +24,7 @@ from tabular_polygraph._types import (
 )
 from tabular_polygraph._utils import (
     DEFAULT_DROP_LIST,
+    align_to_reference,
     categorical_columns,
     numeric_columns,
 )
@@ -267,7 +268,8 @@ class FidelityPipeline:
         self._metric_failures = []
         cols = _shared_columns(real, synthetic, self.config.columns)
         real = real[cols].copy()
-        syn = synthetic[cols].copy()
+        # Compare like with like: e.g. codes "06" vs 6 after a CSV round trip.
+        syn = align_to_reference(real, synthetic[cols])
 
         report = FidelityReport(
             dataset_type=self.config.dataset_type,
