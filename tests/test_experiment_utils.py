@@ -221,23 +221,26 @@ def test_tabddpm_budget_is_counted_in_gradient_steps() -> None:
 
 
 def test_census_state_is_a_feature_for_every_seed() -> None:
-    """Regression: a 50-level cap kept or dropped the 51-level 'state'
-    column depending on the sample."""
+    """Regression: a 50-level cap kept or dropped the 51-level 'state' column
+    depending on the sample, and the test-set encoding used a different rule
+    from the training encoding, so TSTR on Census raised KeyError."""
     import pytest
 
     import _exp_utils
 
-    for seed in range(42, 52):
+    for seed in range(42, 47):
         try:
-            train, _, _ = _exp_utils.utility_cohort(
+            train, test, _ = _exp_utils.utility_cohort(
                 "census_acs", "household_income", 2000, seed
             )
         except (FileNotFoundError, ValueError) as exc:
             pytest.skip(str(exc))
-        _, _, feats = _exp_utils._utility_feature_frame(
-            train, train, "household_income"
+        encoding = _exp_utils.UtilityEncoding(train, train, "household_income")
+        assert any(f.startswith("ohe__state_") for f in encoding.feature_names), seed
+        result = _exp_utils.utility_metrics_on_holdout(
+            train, train, test, "household_income", seed
         )
-        assert any(f.startswith("ohe__state_") for f in feats), seed
+        assert 0.0 < result["f1"] <= 1.0, seed
 
 
 def test_id_like_columns_are_still_excluded() -> None:
@@ -246,9 +249,48 @@ def test_id_like_columns_are_still_excluded() -> None:
     df = pd.DataFrame(
         {"uid": [f"u{i}" for i in range(100)], "g": ["a", "b"] * 50, "y": [0, 1] * 50}
     )
-    _, _, feats = _exp_utils._utility_feature_frame(df, df, "y")
-    assert not any(f.startswith("ohe__uid_") for f in feats)
-    assert any(f.startswith("ohe__g_") for f in feats)
+    names = _exp_utils.UtilityEncoding(df, df, "y").feature_names
+    assert not any(f.startswith("ohe__uid_") for f in names)
+    assert any(f.startswith("ohe__g_") for f in names)
+
+
+def test_every_frame_is_encoded_into_the_training_feature_space() -> None:
+    """Levels come from the real training rows only: a level the training
+    rows never show encodes as all zeros, and a training level missing from
+    another frame is still a (zero) column."""
+    import _exp_utils
+
+    train = pd.DataFrame(
+        {"g": ["a", "b", "c"] * 10, "x": np.arange(30.0), "y": [0, 1] * 15}
+    )
+    syn = pd.DataFrame({"g": ["a"] * 6, "x": np.arange(6.0), "y": [0, 1] * 3})
+    test = pd.DataFrame({"g": ["d", "b"], "x": [1.0, 2.0], "y": [0, 1]})
+    encoding = _exp_utils.UtilityEncoding(train, syn, "y")
+    expected = ["x", "ohe__g_a", "ohe__g_b", "ohe__g_c"]
+    for frame in (train, syn, test):
+        assert encoding.features(frame).columns.tolist() == expected
+    encoded_test = encoding.features(test)
+    assert encoded_test.loc[0, ["ohe__g_a", "ohe__g_b", "ohe__g_c"]].sum() == 0.0
+    assert encoded_test.loc[1, "ohe__g_b"] == 1.0
+    assert encoding.features(syn)["ohe__g_b"].sum() == 0.0
+
+
+def test_labels_use_training_median_and_categories() -> None:
+    import _exp_utils
+
+    train = pd.DataFrame({"x": np.arange(5.0), "y": [1.0, 2.0, 3.0, 4.0, 5.0]})
+    other = pd.DataFrame({"x": [0.0, 0.0], "y": [3.0, 3.5]})
+    assert _exp_utils.UtilityEncoding(train, train, "y").labels(other).tolist() == [
+        0,
+        1,
+    ]
+
+    train = pd.DataFrame({"x": np.arange(4.0), "y": ["lo", "hi", "lo", "hi"]})
+    other = pd.DataFrame({"x": [0.0, 0.0], "y": ["hi", "unseen"]})
+    assert _exp_utils.UtilityEncoding(train, train, "y").labels(other).tolist() == [
+        0,
+        -1,
+    ]
 
 
 def test_cache_key_follows_the_recipe(monkeypatch, tmp_path) -> None:

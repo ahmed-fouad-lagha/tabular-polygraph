@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import (
-    _utility_feature_frame,
+    UtilityEncoding,
     audit_hif,
     generate,
     label_model_curation,
@@ -36,38 +36,24 @@ CONFIGS = (
 )
 
 
-def _encode_target(
-    train_real: pd.DataFrame, frame: pd.DataFrame, target: str
-) -> pd.Series:
-    """Use only training-real labels to define the downstream target encoding."""
-    if (
-        pd.api.types.is_numeric_dtype(train_real[target])
-        and train_real[target].nunique() > 2
-    ):
-        return (frame[target] > train_real[target].median()).astype(int)
-    if not pd.api.types.is_numeric_dtype(train_real[target]):
-        categories = train_real[target].astype("category").cat.categories
-        mapping = {value: index for index, value in enumerate(categories)}
-        return frame[target].map(mapping).fillna(-1).astype(int)
-    return frame[target].astype(int)
-
-
 def label_model_mask(
     train_real: pd.DataFrame, synthetic: pd.DataFrame, target: str, seed: int
 ) -> tuple[np.ndarray, float]:
-    """Return a label-model curation mask and its training-only OOB floor."""
-    real_util, syn_util, features = _utility_feature_frame(
-        train_real, synthetic, target
-    )
-    if not features:
-        return np.ones(len(synthetic), dtype=bool), np.nan
-    y_real = _encode_target(train_real, real_util, target)
-    y_syn = _encode_target(train_real, syn_util, target)
-    if y_real.nunique() < 2:
-        return np.ones(len(synthetic), dtype=bool), np.nan
+    """Return a label-model curation mask and its training-only OOB floor.
 
+    Features and labels use the downstream encoding learned from the real
+    training rows, so the label model sees what the TSTR model sees.
+    """
+    encoding = UtilityEncoding(train_real, synthetic, target)
+    y_real = encoding.labels(train_real)
+    if not encoding.feature_names or y_real.nunique() < 2:
+        return np.ones(len(synthetic), dtype=bool), np.nan
     return label_model_curation(
-        real_util[features], y_real, syn_util[features], y_syn, seed
+        encoding.features(train_real),
+        y_real,
+        encoding.features(synthetic),
+        encoding.labels(synthetic),
+        seed,
     )
 
 
