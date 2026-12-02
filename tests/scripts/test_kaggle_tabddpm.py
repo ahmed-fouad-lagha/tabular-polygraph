@@ -16,6 +16,8 @@ _spec = importlib.util.spec_from_file_location(
 mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mod)
 
+from _exp_utils import TABDDPM_CANDIDATES, convergence_diagnostics  # noqa: E402
+
 
 def test_diagnostics_flag_a_diverged_sample():
     rng = np.random.default_rng(0)
@@ -25,8 +27,8 @@ def test_diagnostics_flag_a_diverged_sample():
     exploded = np.where(rng.random(2000) < 0.5, 50.0, rng.normal(size=2000))
     diverged = converged.assign(x=np.clip(exploded, real["x"].min(), real["x"].max()))
 
-    good = mod.convergence_diagnostics(real, converged)
-    bad = mod.convergence_diagnostics(real, diverged)
+    good = convergence_diagnostics(real, converged)
+    bad = convergence_diagnostics(real, diverged)
     assert good["real_share"] == bad["real_share"] == 0.001  # 2 extremes / 2000
     assert good["share_at_min_or_max"] < 0.01 < 0.4 < bad["share_at_min_or_max"]
     assert good["mean_ks"] < 0.1 < bad["mean_ks"]
@@ -34,7 +36,7 @@ def test_diagnostics_flag_a_diverged_sample():
 
 def test_diagnostics_without_continuous_columns_are_nan():
     real = pd.DataFrame({"g": ["a", "b"] * 10, "k": [0, 1] * 10})
-    result = mod.convergence_diagnostics(real, real)
+    result = convergence_diagnostics(real, real)
     assert all(np.isnan(v) for v in result.values())
 
 
@@ -94,10 +96,10 @@ def test_compare_applies_candidate_overrides(monkeypatch, tmp_path):
         bundle=tmp_path / "b", datasets=["adult"], variants=None, rows=50, seed=42
     )
     mod.compare(args)
-    assert [j["variant"] for j in jobs] == list(mod.CANDIDATES)
+    assert [j["variant"] for j in jobs] == list(TABDDPM_CANDIDATES)
     for job in jobs:
         assert job["generator_kwargs"] == {
             **mod.GENERATOR_SETTINGS["tabddpm"],
-            **mod.CANDIDATES[job["variant"]],
+            **TABDDPM_CANDIDATES[job["variant"]],
         }
     assert jobs[2]["generator_kwargs"]["num_timesteps"] == 100  # wd0_T100
