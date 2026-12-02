@@ -35,7 +35,14 @@ __all__ = [
 
 
 class ManifoldEncoder:
-    """Stateful Categorical-to-Ordinal projection with feature mapping."""
+    """One-hot encoding of binned columns with a column -> features map.
+
+    Encoded features get positional names ``"<column index>:<category index>"``.
+    Names derived from column and category labels (``f"{col}_{cat}"``) can be
+    ambiguous: column ``age`` would claim ``age_group``'s features by prefix,
+    and ``a`` + ``b_c`` collides with ``a_b`` + ``c``.  Positional names are
+    unique, and ``feature_map`` is read from the encoder's ``categories_``.
+    """
 
     def __init__(self) -> None:
         self.encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
@@ -44,19 +51,17 @@ class ManifoldEncoder:
         self.is_fitted = False
 
     def fit(self, df: pd.DataFrame) -> None:
-        """Fit encoder on reference manifold and build feature map."""
+        """Fit the encoder on reference data and build the feature map."""
         if df.empty:
             return
         self.encoder.fit(df)
-        self.feature_names = list(self.encoder.get_feature_names_out())
-
-        self.feature_map = {}
-        for original_col in df.columns:
-            self.feature_map[original_col] = [
-                name
-                for name in self.feature_names
-                if name.startswith(f"{original_col}_")
-            ]
+        self.feature_names, self.feature_map = [], {}
+        for i, (col, cats) in enumerate(
+            zip(df.columns, self.encoder.categories_, strict=True)
+        ):
+            names = [f"{i}:{j}" for j in range(len(cats))]
+            self.feature_map[col] = names
+            self.feature_names.extend(names)
         self.is_fitted = True
 
     def transform(self, df: pd.DataFrame) -> pd.DataFrame:
