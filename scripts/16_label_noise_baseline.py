@@ -23,7 +23,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats
-from sklearn.ensemble import RandomForestClassifier
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -34,6 +33,7 @@ from _exp_utils import (
     _utility_feature_frame,
     audit_hif,
     generate,
+    label_model_curation,
     load_real,
     utility_metrics,
 )
@@ -82,29 +82,13 @@ def label_model_filter(
     if real_util[target].nunique() < 2:
         return {"mask": np.ones(len(syn), dtype=bool), "floor": np.nan}
 
-    X_real = real_util[feature_cols]
-    y_real = real_util[target].astype(int)
-    X_syn = syn_util[feature_cols]
-    y_syn = syn_util[target].astype(int)
-
-    clf = RandomForestClassifier(
-        n_estimators=100, random_state=seed, oob_score=True, n_jobs=-1
+    mask, floor = label_model_curation(
+        real_util[feature_cols],
+        real_util[target].astype(int),
+        syn_util[feature_cols],
+        syn_util[target].astype(int),
+        seed,
     )
-    clf.fit(X_real, y_real)
-
-    # OOB probability of the TRUE class on real rows -> confidence floor.
-    oob_proba = clf.oob_decision_function_  # shape (n_real, n_classes)
-    classes = list(clf.classes_)
-    true_idx = np.array([classes.index(v) for v in y_real])
-    p_true_oob = oob_proba[np.arange(len(y_real)), true_idx]
-    floor = max(float(np.quantile(p_true_oob, 0.05)), 0.01)
-
-    # Probability each synthetic row's OBSERVED label is correct.
-    syn_proba = clf.predict_proba(X_syn)
-    obs_idx = np.clip(y_syn.values, 0, len(classes) - 1)
-    p_obs = syn_proba[np.arange(len(y_syn)), obs_idx]
-
-    mask = p_obs >= floor
     return {"mask": mask, "floor": floor}
 
 

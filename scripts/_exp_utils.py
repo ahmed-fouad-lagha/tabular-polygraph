@@ -723,6 +723,38 @@ def utility_cohort(
     return train, test, len(real)
 
 
+def label_model_curation(
+    X_real: pd.DataFrame,
+    y_real: pd.Series,
+    X_syn: pd.DataFrame,
+    y_syn: pd.Series,
+    seed: int,
+) -> tuple[np.ndarray, float]:
+    """Label-noise baseline: keep synthetic rows whose observed label is
+    plausible under a random forest trained on real data.
+
+    The floor is the 5th percentile (min 0.01) of the out-of-bag probability
+    of the true class on the real rows.  A synthetic label is looked up among
+    the model's classes; a label the real data never shows has probability 0
+    and is rejected.  Returns (keep mask, floor).
+    """
+    model = RandomForestClassifier(
+        n_estimators=100, random_state=seed, oob_score=True, n_jobs=-1
+    )
+    model.fit(X_real, y_real)
+    class_index = {label: i for i, label in enumerate(model.classes_)}
+    true_idx = np.array([class_index[label] for label in y_real])
+    p_true = model.oob_decision_function_[np.arange(len(y_real)), true_idx]
+    floor = max(float(np.quantile(p_true, 0.05)), 0.01)
+
+    probabilities = model.predict_proba(X_syn)
+    observed = y_syn.map(class_index).fillna(-1).astype(int).to_numpy()
+    known = observed >= 0
+    p_observed = np.zeros(len(y_syn))
+    p_observed[known] = probabilities[np.arange(len(y_syn))[known], observed[known]]
+    return p_observed >= floor, floor
+
+
 def split_real_for_utility(
     real: pd.DataFrame,
     target: str,
