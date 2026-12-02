@@ -38,21 +38,12 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 # ruff: noqa: E402
-from _exp_utils import generate, load_real
 
 _spec = importlib.util.spec_from_file_location(
     "heldout_baselines", SCRIPTS_DIR / "05_heldout_error_baselines.py"
 )
 heldout = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(heldout)
-
-CORRUPTION_STRATEGIES = {
-    "random_injection": heldout.corrupt_random_injection,
-    "semantic_hallucination": heldout.corrupt_semantic_hallucination,
-    "row_duplication": heldout.corrupt_row_duplication,
-    "feature_dropout": heldout.corrupt_feature_dropout,
-    "covariate_shift": heldout.corrupt_covariate_shift,
-}
 
 
 def compute_matched_f1(
@@ -73,28 +64,22 @@ def run_experiment(
     levels: list[float],
     output_dir: Path,
 ):
-    print(f"Loading dataset: {dataset_id}")
-    real = load_real(dataset_id, n=n_rows)
-
+    """Recompute script 05's cells (same cohorts and corruptions, via its own
+    ``seed_cohort``/``corrupt``) and add F1 at the matched operating point."""
     committed = pd.read_csv(output_dir / "heldout_errors_raw.csv")
     committed = committed[committed["method"] == "HIF"]
 
     rows = []
     for seed in seeds:
-        rng = np.random.default_rng(seed)
         print(f"Seed {seed}...")
-        syn_clean = generate(real, n_rows, seed, "gaussian_copula")
-        syn_clean = syn_clean[real.columns.intersection(syn_clean.columns).tolist()]
-
+        real, syn_clean = heldout.seed_cohort(dataset_id, n_rows, seed)
         gmm = heldout.fit_gmm(real, seed=seed)
 
-        for strategy_name, corrupt_fn in CORRUPTION_STRATEGIES.items():
+        for strategy_name in heldout.CORRUPTION_STRATEGIES:
             for level in levels:
-                if strategy_name == "row_duplication":
-                    corrupted, labels = corrupt_fn(syn_clean, level, rng)
-                else:
-                    corrupted, labels = corrupt_fn(syn_clean, real, level, rng)
-
+                corrupted, labels = heldout.corrupt(
+                    strategy_name, syn_clean, real, level, seed
+                )
                 hif_preds, hif_scores = heldout.detect_hif(real, corrupted, seed=seed)
                 gmm_preds, gmm_scores = heldout.detect_gmm(
                     gmm, real, corrupted, contamination=level
@@ -109,11 +94,14 @@ def run_experiment(
                     & (committed["error_type"] == strategy_name)
                     & (committed["corruption_level"] == level)
                 ]
-                comm_f1 = float(comm["f1"].iloc[0]) if len(comm) else float("nan")
-                if not np.isclose(f1_default, comm_f1, atol=1e-6):
-                    print(
-                        f"  MISMATCH seed={seed} {strategy_name}: "
-                        f"recomputed {f1_default:.6f} vs committed {comm_f1:.6f}"
+                if len(comm) and not np.isclose(
+                    f1_default, float(comm["f1"].iloc[0]), atol=1e-6
+                ):
+                    raise RuntimeError(
+                        f"seed={seed} {strategy_name} level={level}: HIF F1 "
+                        f"{f1_default:.6f} != {float(comm['f1'].iloc[0]):.6f} in "
+                        "heldout_errors_raw.csv; rerun script 05 with the current "
+                        "code first."
                     )
 
                 rows.append(
