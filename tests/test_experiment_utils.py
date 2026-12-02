@@ -368,3 +368,17 @@ def test_label_curation_handles_non_contiguous_classes() -> None:
     flipped = y.map({0: 2, 2: 0})
     keep_flipped, _ = _exp_utils.label_model_curation(X, y, X, flipped, seed=0)
     assert keep_flipped.mean() < 0.2  # wrong labels are rejected
+
+
+def test_benchmark_cohort_splits_only_utility_datasets(monkeypatch) -> None:
+    import _exp_utils
+
+    real = pd.DataFrame({"x": np.arange(100.0), "y": [0, 1] * 50})
+    monkeypatch.setattr(_exp_utils, "full_cohort", lambda ds, n, seed: real)
+    monkeypatch.setattr(
+        _exp_utils, "UTILITY_TARGETS", {"with_target": ("y", "classification")}
+    )
+    train, test, n = _exp_utils.benchmark_cohort("with_target", 100, 42)
+    assert (len(train), len(test), n) == (70, 30, 100)
+    train, test, n = _exp_utils.benchmark_cohort("no_target", 100, 42)
+    assert test is None and len(train) == n == 100

@@ -16,8 +16,8 @@ Usage:
 ``pull`` also reports, per cohort, convergence diagnostics (share of values
 at the real min/max, mean KS) and writes them to ``<bundle>/diagnostics.csv``.
 A quick check of the configuration on a few datasets before a full batch is
-just a small ``prepare``, e.g. ``prepare --datasets adult --protocols full
---seeds 1``; its cohorts are kept and reused by the full batch.
+just a small ``prepare``, e.g. ``prepare --datasets adult --seeds 1``; its
+cohorts are kept and reused by the full batch.
 
 Requires the Kaggle CLI with an API token (``kaggle config view``).
 """
@@ -45,13 +45,11 @@ from _exp_utils import (
     BENCHMARK_DATASETS,
     GENERATOR_SETTINGS,
     SYNTH_CACHE_DIR,
-    UTILITY_TARGETS,
     _atomic_write,
+    benchmark_cohort,
     cohort_cache_path,
     cohort_recipe,
-    full_cohort,
     generator_epochs,
-    utility_cohort,
     write_cohort_metadata,
 )
 from tabular_polygraph.generators import TabDDPMGenerator
@@ -59,7 +57,6 @@ from tabular_polygraph.generators import TabDDPMGenerator
 DEFAULT_BUNDLE = ROOT / "data" / "kaggle_tabddpm"
 DATASET_SLUG = "tabular-polygraph-tabddpm-jobs"
 KERNEL_SLUG = "tabular-polygraph-tabddpm"
-PROTOCOLS = ("full", "utility")
 
 
 def _kaggle(*args: str) -> str:
@@ -76,22 +73,6 @@ def _username() -> str:
         if line.strip().startswith("- username:"):
             return line.split(":", 1)[1].strip()
     raise SystemExit("Could not determine the Kaggle username (kaggle config view)")
-
-
-def _training_frame(protocol: str, dataset: str, rows: int, seed: int):
-    if protocol == "full":
-        real = full_cohort(dataset, rows, seed)
-        return real, len(real)
-    target, _ = UTILITY_TARGETS[dataset]
-    train, _, n_synthetic = utility_cohort(dataset, target, rows, seed)
-    return train, n_synthetic
-
-
-def _protocol_datasets(protocol: str) -> tuple[str, ...]:
-    """All benchmarks are audited; utility splits only where there is a target."""
-    if protocol == "full":
-        return BENCHMARK_DATASETS
-    return tuple(UTILITY_TARGETS)
 
 
 def _new_bundle(bundle: Path) -> Path:
@@ -129,34 +110,28 @@ def prepare(args: argparse.Namespace) -> None:
     bundle: Path = args.bundle
     data_dir = _new_bundle(bundle)
     settings = GENERATOR_SETTINGS["tabddpm"]
-    datasets = set(args.datasets) if args.datasets else None
 
-    jobs, train_frames = [], {}
-    for protocol in args.protocols:
-        for dataset in _protocol_datasets(protocol):
-            if datasets and dataset not in datasets:
+    # Exactly the frames the benchmark (script 03) fits its generators on.
+    jobs = []
+    for dataset in args.datasets or BENCHMARK_DATASETS:
+        for seed in range(42, 42 + args.seeds):
+            train, _, n = benchmark_cohort(dataset, args.rows, seed)
+            cache_path = cohort_cache_path(train, n, seed, "tabddpm")
+            if cache_path.exists():
                 continue
-            for seed in range(42, 42 + args.seeds):
-                train, n = _training_frame(protocol, dataset, args.rows, seed)
-                cache_path = cohort_cache_path(train, n, seed, "tabddpm")
-                job_id = cache_path.stem
-                if cache_path.exists() or job_id in train_frames:
-                    continue
-                train_frames[job_id] = train
-                epochs = generator_epochs("tabddpm", len(train))
-                jobs.append(
-                    _job(
-                        job_id,
-                        cache_path.name,
-                        train,
-                        n,
-                        seed,
-                        data_dir,
-                        protocol=protocol,
-                        dataset=dataset,
-                        generator_kwargs={"epochs": epochs, **settings},
-                    )
+            epochs = generator_epochs("tabddpm", len(train))
+            jobs.append(
+                _job(
+                    cache_path.stem,
+                    cache_path.name,
+                    train,
+                    n,
+                    seed,
+                    data_dir,
+                    dataset=dataset,
+                    generator_kwargs={"epochs": epochs, **settings},
                 )
+            )
     _write_bundle(bundle, jobs)
     print(f"Prepared {len(jobs)} TabDDPM job(s) in {bundle}")
 
@@ -294,8 +269,8 @@ def pull(args: argparse.Namespace) -> None:
         diagnostics.append(
             {
                 "dataset": job["dataset"],
-                "protocol": job["protocol"],
                 "seed": job["seed"],
+                "n_train": len(train),
                 **convergence_diagnostics(train, syn),
                 "fit_minutes": round(
                     timing.get(job["id"], {}).get("fit_seconds", float("nan")) / 60, 1
@@ -358,7 +333,6 @@ def main() -> None:
     p.add_argument("--seeds", type=int, default=5)
     p.add_argument("--rows", type=int, default=2000)
     p.add_argument("--datasets", nargs="*", help="default: all benchmarks")
-    p.add_argument("--protocols", nargs="*", default=list(PROTOCOLS))
     p.set_defaults(func=prepare)
     sub.add_parser("push", help="upload dataset and start kernel").set_defaults(
         func=push

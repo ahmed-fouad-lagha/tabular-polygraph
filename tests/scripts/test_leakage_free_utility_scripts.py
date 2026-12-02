@@ -50,6 +50,9 @@ class Recorder:
         )
         return real.iloc[:N_TRAIN], real.iloc[N_TRAIN:], N_REAL
 
+    def benchmark_cohort(self, dataset, n, seed):
+        return self.utility_cohort(dataset, "y", n, seed)
+
     def generate(self, train, n, seed, generator):
         self._log("generator", train)
         # Synthetic rows carry no real row ids.
@@ -99,7 +102,7 @@ def test_cross_architecture_cell_is_leakage_free(monkeypatch):
         monkeypatch,
         cross_arch,
         [
-            "utility_cohort",
+            "benchmark_cohort",
             "generate",
             "audit_hif",
             "aggregate_metrics",

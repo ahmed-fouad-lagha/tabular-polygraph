@@ -537,6 +537,22 @@ def utility_cohort(
     return train, test, len(real)
 
 
+def benchmark_cohort(
+    dataset_id: str, n_rows: int, seed: int
+) -> tuple[pd.DataFrame, pd.DataFrame | None, int]:
+    """Real frames of one benchmark cell (script 03): (train, test, synthetic size).
+
+    Datasets with a utility target use the leakage-free split
+    (``utility_cohort``); the others use every sampled row and have no test
+    split.  The generator is fitted on ``train``.
+    """
+    if dataset_id in UTILITY_TARGETS:
+        target, _ = UTILITY_TARGETS[dataset_id]
+        return utility_cohort(dataset_id, target, n_rows, seed)
+    real = full_cohort(dataset_id, n_rows, seed)
+    return real, None, len(real)
+
+
 def label_model_curation(
     X_real: pd.DataFrame,
     y_real: pd.Series,

@@ -36,3 +36,45 @@ def test_diagnostics_without_continuous_columns_are_nan():
     real = pd.DataFrame({"g": ["a", "b"] * 10, "k": [0, 1] * 10})
     result = mod.convergence_diagnostics(real, real)
     assert all(np.isnan(v) for v in result.values())
+
+
+def test_prepare_builds_exactly_the_benchmark_training_frames(monkeypatch, tmp_path):
+    """Kaggle jobs are the frames script 03 fits TabDDPM on: the training
+    split for utility datasets, every row otherwise."""
+    import argparse
+
+    import _exp_utils
+
+    monkeypatch.setattr(
+        mod,
+        "cohort_cache_path",
+        lambda train, n, seed, gen: tmp_path / f"{len(train)}_{n}_{seed}.parquet",
+    )
+    jobs = []
+    monkeypatch.setattr(
+        mod,
+        "_job",
+        lambda job_id, name, train, n, seed, data_dir, **meta: {
+            "n_train": len(train),
+            "n": n,
+            **meta,
+        },
+    )
+    monkeypatch.setattr(mod, "_write_bundle", lambda bundle, js: jobs.extend(js))
+
+    def fake_cohort(dataset, n_rows, seed):
+        if dataset in _exp_utils.UTILITY_TARGETS:
+            return pd.DataFrame({"x": range(70)}), pd.DataFrame({"x": range(30)}), 100
+        return pd.DataFrame({"x": range(100)}), None, 100
+
+    monkeypatch.setattr(mod, "benchmark_cohort", fake_cohort)
+    args = argparse.Namespace(
+        bundle=tmp_path / "bundle", datasets=None, seeds=2, rows=100
+    )
+    mod.prepare(args)
+    by_dataset = {j["dataset"]: j for j in jobs}
+    assert set(by_dataset) == set(_exp_utils.BENCHMARK_DATASETS)
+    assert len(jobs) == 2 * len(_exp_utils.BENCHMARK_DATASETS)  # no duplicate frames
+    for dataset, job in by_dataset.items():
+        expected = 70 if dataset in _exp_utils.UTILITY_TARGETS else 100
+        assert (job["n_train"], job["n"]) == (expected, 100), dataset
