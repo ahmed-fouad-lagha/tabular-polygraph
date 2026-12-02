@@ -127,6 +127,9 @@
   columns (real-data macro-F1 = 1.0) and every other target is at chance, so
   utility there measures identity reproduction; both datasets remain in the
   audits and the identity-verification experiments (`IDENTITY_DATASETS`).
+- Utility features exclude only ID-like categorical columns (more distinct
+  values than half the rows) instead of columns above 50 levels; Census
+  `state` (51 levels) was kept or dropped depending on the seed's sample.
 - CTGAN/TVAE train for 300 epochs (the v1.0.0 experiments used 50).
 - Generated cohorts and training-loss traces are cached on disk.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
