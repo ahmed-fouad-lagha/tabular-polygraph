@@ -57,7 +57,16 @@ def split_real(
 
 def hif_outputs(result: dict, target_frr: float = TARGET_FRR) -> dict:
     """Flags at ``target_frr``, scores (higher = more anomalous), blamed column
-    and layer per row from an ``HIFAuditor.score`` result."""
+    and layer per row from an ``HIFAuditor.score`` result.
+
+    HIF names a column only for rows it flags at its own ``target_frr``, so
+    the result must have been calibrated at the same rate.
+    """
+    if not np.isclose(result["target_frr"], target_frr):
+        raise ValueError(
+            f"result calibrated at target_frr={result['target_frr']}, asked for "
+            f"{target_frr}: flags and blamed columns would disagree"
+        )
     return {
         "flags": flags_at_frr(result, target_frr),
         "scores": 1.0 - np.asarray(result["row_validity"], dtype=float),

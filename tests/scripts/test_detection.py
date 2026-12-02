@@ -80,3 +80,17 @@ def test_corruption_cell_independent_of_other_cells():
     _, other_cohort = cell("marginal_resampling", 0.4, cohort="synthetic")
     assert not changed_alone.equals(other_seed)
     assert not changed_alone.equals(other_cohort)
+
+
+def test_hif_outputs_refuse_another_target_rate():
+    n = 4
+    result = {
+        "target_frr": 0.05,
+        "row_validity": np.ones(n),
+        "calibration_validity": np.linspace(0.01, 1, 50),
+        "row_attribution": np.full(n, None, dtype=object),
+        "row_attribution_layer": np.full(n, None, dtype=object),
+    }
+    assert det.hif_outputs(result)["flags"].shape == (n,)
+    with pytest.raises(ValueError, match="flags and blamed columns would disagree"):
+        det.hif_outputs(result, target_frr=0.10)

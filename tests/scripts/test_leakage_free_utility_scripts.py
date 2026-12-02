@@ -134,6 +134,7 @@ class FakeAuditor:
         validity[::2] = 0.0
         return {
             "row_validity": validity,
+            "target_frr": 0.05,
             "calibration_validity": np.linspace(0.01, 1.0, 50),
             "row_attribution": np.full(n, None, dtype=object),
             "row_attribution_layer": np.full(n, None, dtype=object),
