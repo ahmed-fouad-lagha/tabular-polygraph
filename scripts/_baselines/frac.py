@@ -64,16 +64,15 @@ import math
 import numpy as np
 import pandas as pd
 from scipy.special import ndtr
-from sklearn.base import BaseEstimator, clone
 from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.impute import SimpleImputer
-from sklearn.model_selection import GridSearchCV, KFold
+from sklearn.model_selection import KFold
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.svm import SVC, SVR
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
-from .base import Detector, is_categorical
+from .base import Detector, PrunedTree, is_categorical
 
 EPSILON = 1e-99  # probability floor of the error models
 LEARNERS = ("svm_linear", "svm_rbf", "tree")
@@ -195,34 +194,8 @@ def _learner(kind: str, nominal: bool, seed: int):
             if nominal
             else DecisionTreeRegressor(min_samples_leaf=2, random_state=seed)
         )
-        return _PrunedTree(tree, seed)
+        return PrunedTree(tree, seed)
     raise ValueError(f"unknown learner {kind!r}; expected one of {LEARNERS}")
-
-
-class _PrunedTree(BaseEstimator):
-    """Tree whose cost-complexity pruning strength is chosen by 3-fold CV."""
-
-    def __init__(self, tree=None, seed: int = 0, max_candidates: int = 20) -> None:
-        self.tree = tree
-        self.seed = seed
-        self.max_candidates = max_candidates
-
-    def fit(self, X, y):
-        tree = clone(self.tree)
-        alphas = tree.cost_complexity_pruning_path(X, y).ccp_alphas[:-1]
-        alphas = np.unique(np.maximum(alphas, 0.0))
-        if len(alphas) > self.max_candidates:
-            alphas = np.quantile(alphas, np.linspace(0, 1, self.max_candidates))
-        cv = KFold(3, shuffle=True, random_state=self.seed)
-        if len(alphas) > 1 and len(y) >= 6:
-            search = GridSearchCV(tree, {"ccp_alpha": alphas}, cv=cv)
-            self.model_ = search.fit(X, y).best_estimator_
-        else:
-            self.model_ = tree.fit(X, y)
-        return self
-
-    def predict(self, X):
-        return self.model_.predict(X)
 
 
 # --- detector ----------------------------------------------------------------

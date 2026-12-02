@@ -190,6 +190,15 @@
   outside their interval, uncertainty breaking ties).  Bounds are inclusive
   as in Definition 3.1; the code's strict comparison counted every exactly
   predicted 0/1 value as outside its zero-width interval.
+- ALSO baseline (Paulheim & Meusel, 2015; `_baselines/also.py`),
+  implemented from the paper: z-standardised attributes, per-attribute
+  models with 10-fold cross-validated RRSE pooled over folds, weights
+  1 - min(1, RRSE), the weighted Euclidean score of Eq. 3.  A pruned
+  regression tree (at least 4 rows per leaf) stands in for M5', which
+  scikit-learn lacks.  Our adaptations: models refitted on all training
+  rows score new rows (the paper scores its training rows out of fold), and
+  categorical attributes, which the paper leaves to future work, use the
+  Brier error relative to the class-prior predictor.
 - Rule-check baseline of Long et al. (2025; `_baselines/rules.py`):
   per-row hierarchy consistency (tuple seen in the training rows) and
   arithmetic identities (relative tolerance 1e-3), with hand-written rule

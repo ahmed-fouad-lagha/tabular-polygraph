@@ -16,6 +16,8 @@ from abc import ABC, abstractmethod
 
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, clone
+from sklearn.model_selection import GridSearchCV, KFold
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from tabular_polygraph.fidelity.hif.calibration import (
@@ -122,3 +124,40 @@ class TabularEncoder:
         if not parts:
             raise ValueError("no columns to encode")
         return np.hstack(parts)
+
+
+class PrunedTree(BaseEstimator):
+    """A tree whose cost-complexity pruning strength is chosen by 3-fold CV.
+
+    Stands in for WEKA's reduced-error-pruned trees (J48, REPTree, M5'),
+    which scikit-learn does not provide.
+    """
+
+    def __init__(self, tree=None, seed: int = 0, max_candidates: int = 20) -> None:
+        self.tree = tree
+        self.seed = seed
+        self.max_candidates = max_candidates
+
+    def fit(self, X, y):
+        tree = clone(self.tree)
+        alphas = tree.cost_complexity_pruning_path(X, y).ccp_alphas[:-1]
+        alphas = np.unique(np.maximum(alphas, 0.0))
+        if len(alphas) > self.max_candidates:
+            alphas = np.quantile(alphas, np.linspace(0, 1, self.max_candidates))
+        cv = KFold(3, shuffle=True, random_state=self.seed)
+        if len(alphas) > 1 and len(y) >= 6:
+            search = GridSearchCV(tree, {"ccp_alpha": alphas}, cv=cv)
+            self.model_ = search.fit(X, y).best_estimator_
+        else:
+            self.model_ = tree.fit(X, y)
+        return self
+
+    @property
+    def classes_(self):
+        return self.model_.classes_
+
+    def predict(self, X):
+        return self.model_.predict(X)
+
+    def predict_proba(self, X):
+        return self.model_.predict_proba(X)
