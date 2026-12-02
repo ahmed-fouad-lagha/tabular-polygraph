@@ -21,7 +21,7 @@ Sweeps (one at a time, others at their defaults):
   3. target false-rejection rate: {0.01, 0.05, 0.10, 0.20}
 
 Run:
-    python scripts/07_hyperparameter_sensitivity.py --dataset census_acs --seeds 5
+    python scripts/07_hyperparameter_sensitivity.py --dataset census_acs
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, full_cohort
+from _exp_utils import N_SEEDS, audit_hif, full_cohort
 
 DEFAULTS = {"hif_hubs": 5, "confidence_percentile": 5.0, "target_frr": 0.05}
 SWEEPS = {
@@ -90,7 +90,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="HIF hyperparameter sensitivity")
     parser.add_argument("--dataset", type=str, default="census_acs")
     parser.add_argument("--records", type=int, default=2000)
-    parser.add_argument("--seeds", type=int, default=5)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS)
     parser.add_argument("--output-dir", default="outputs")
     args = parser.parse_args()
 

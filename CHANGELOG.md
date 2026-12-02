@@ -153,7 +153,12 @@
   convergence diagnostics without caching them.
 - TabDDPM joins the arithmetic-identity check (script 09); its frames are
   the benchmark frames, so it reuses the benchmark cohorts.  The benchmark
-  (script 03) defaults to 5 seeds.
+  (script 03) runs on the same seeds as the other paired-utility experiments.
+- One seed policy (`N_SEEDS`, `N_SEEDS_PAIRED` in `_exp_utils`): 10 seeds
+  for every experiment whose downstream-utility differences are tested
+  pairwise across seeds (03 via 15, 06, 10, 19-22; with 5 seeds a two-sided
+  Wilcoxon test cannot go below p = 0.0625), 5 for descriptive experiments
+  (02, 05, 07, 09, 17, 18).  Defaults used to range from 1 to 10.
 - Held-out corruption experiments (05, 05_matched): every (seed, strategy,
   level) cell has its own random stream and both scripts build cohorts with
   the same functions (`seed_cohort`, `corrupt`).  05_matched loaded the seed-42

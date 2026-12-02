@@ -9,7 +9,7 @@ demographic groups? For each sensitive attribute we measure, per seed:
   - TVD between the pre- and post-filter group distributions.
 
 Run:
-    python scripts/18_representation_drift.py --seeds 10
+    python scripts/18_representation_drift.py
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, generate, load_real
+from _exp_utils import N_SEEDS, audit_hif, generate, load_real
 
 CONFIGS = [
     {
@@ -112,7 +112,7 @@ def run_config(cfg: dict, gen: str, n_seeds: int) -> list[dict]:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS)
     parser.add_argument("--output-dir", default="outputs")
     args = parser.parse_args()
     output_dir = Path(args.output_dir)

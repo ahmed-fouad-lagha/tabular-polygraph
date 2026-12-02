@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import (
+    N_SEEDS_PAIRED,
     generate,
     utility_cohort,
     utility_metrics_on_holdout,
@@ -196,7 +197,7 @@ def run(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS_PAIRED)
     parser.add_argument("--seed-start", type=int, default=42)
     parser.add_argument("--test-size", type=float, default=0.30)
     parser.add_argument(

@@ -47,6 +47,7 @@ sys.path.insert(0, str(ROOT))
 from _exp_utils import (
     BENCHMARK_DATASETS,
     GENERATOR_SETTINGS,
+    N_SEEDS_PAIRED,
     SYNTH_CACHE_DIR,
     _atomic_write,
     benchmark_cohort,
@@ -377,7 +378,8 @@ def main() -> None:
     ap.add_argument("--bundle", type=Path, default=DEFAULT_BUNDLE)
     sub = ap.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare", help="build training frames and job list")
-    p.add_argument("--seeds", type=int, default=5)
+    # The benchmark (script 03) uses the most seeds of any TabDDPM consumer.
+    p.add_argument("--seeds", type=int, default=N_SEEDS_PAIRED)
     p.add_argument("--rows", type=int, default=2000)
     p.add_argument("--datasets", nargs="*", help="default: all benchmarks")
     p.set_defaults(func=prepare)

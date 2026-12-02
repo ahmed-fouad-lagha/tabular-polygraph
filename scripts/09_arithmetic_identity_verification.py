@@ -15,7 +15,7 @@ A synthetic record is "confirmed invalid" if its identity relative error
 exceeds a strict tolerance (1e-3, ~1e10x above the real-data residual).
 
 Run:
-    python scripts/09_arithmetic_identity_verification.py --seeds 10
+    python scripts/09_arithmetic_identity_verification.py
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import audit_hif, full_cohort, generate
+from _exp_utils import N_SEEDS, audit_hif, full_cohort, generate
 
 TOLERANCE = 1e-3
 
@@ -163,7 +163,7 @@ def run_experiment(n_seeds: int, output_dir: Path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="External identity verification (Q1)")
-    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS)
     parser.add_argument("--output-dir", default="outputs")
     args = parser.parse_args()
     run_experiment(n_seeds=args.seeds, output_dir=Path(args.output_dir))

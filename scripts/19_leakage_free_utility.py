@@ -7,7 +7,7 @@ downstream models are evaluated only on the untouched real test partition.
 Example:
     python scripts/19_leakage_free_utility.py \
         --dataset census_acs --target household_income \
-        --generator gaussian_copula --rows 2000 --seeds 1
+        --generator gaussian_copula --rows 2000
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import (
+    N_SEEDS_PAIRED,
     audit_hif,
     generate,
     rule_mask,
@@ -200,7 +201,7 @@ if __name__ == "__main__":
         choices=["gaussian_copula", "ctgan", "tvae", "vine"],
     )
     parser.add_argument("--rows", type=int, default=2000)
-    parser.add_argument("--seeds", type=int, default=1)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS_PAIRED)
     parser.add_argument("--test-size", type=float, default=0.30)
     parser.add_argument("--seed-start", type=int, default=42)
     parser.add_argument("--output-dir", default="outputs/leakage_free")

@@ -8,7 +8,7 @@ where the dataset has a utility target, downstream F1 of the full and the
 HIF-filtered cohort on a held-out real test split (``benchmark_cohort``).
 
 Run:
-    python scripts/03_cross_architecture_benchmark.py --rows 2000 --seeds 5 \
+    python scripts/03_cross_architecture_benchmark.py --rows 2000 \
       --generators gaussian,vine,ctgan,tvae,tabddpm
 """
 
@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # ruff: noqa: E402
 from _exp_utils import (
     BENCHMARK_DATASETS,
+    N_SEEDS_PAIRED,
     UTILITY_TARGETS,
     aggregate_metrics,
     audit_hif,
@@ -247,7 +248,7 @@ def run_benchmark(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Full benchmark")
     parser.add_argument("--rows", type=int, default=2000)
-    parser.add_argument("--seeds", type=int, default=5)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS_PAIRED)
     parser.add_argument(
         "--generators",
         default="gaussian,vine",

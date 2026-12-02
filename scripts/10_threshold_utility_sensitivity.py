@@ -17,7 +17,7 @@ measured on the untouched test split.  Larger ``target_frr`` =>
 stricter filter => lower retention.
 
 Run:
-    python scripts/10_threshold_utility_sensitivity.py --seeds 10
+    python scripts/10_threshold_utility_sensitivity.py
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _exp_utils import (
+    N_SEEDS_PAIRED,
     audit_hif,
     generate,
     rule_mask,
@@ -174,7 +175,7 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", default="census_acs")
     parser.add_argument("--target", default="household_income")
     parser.add_argument("--rows", type=int, default=2000)
-    parser.add_argument("--seeds", type=int, default=10)
+    parser.add_argument("--seeds", type=int, default=N_SEEDS_PAIRED)
     parser.add_argument("--generator", default="ctgan")
     parser.add_argument("--output-dir", default="outputs")
     args = parser.parse_args()
