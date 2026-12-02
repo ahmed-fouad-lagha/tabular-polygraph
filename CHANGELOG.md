@@ -131,6 +131,11 @@
   administrative unit and Supermarket `city` for a city and replaced both
   with invented values ("Alabama", "Abbottfort") rather than learning them.
   Every CTGAN/TVAE cohort on those datasets was affected (TV complement 0).
+- Fix: NIC rounds its SVD latent features to 1e-6.  The SVD's sums depend
+  on the BLAS thread count and CPU, so latent features differed by ~1e-13
+  between runs, which flipped tree splits and HIF flags (about one point of
+  flag rate on Supermarket Sales); HIF is now identical across thread
+  counts.
 - `HIFAuditor.rule_statistics(rows)` reports each mined rule's support,
   confidence and held-out confidence, and its matches, violations and
   empirical confidence on any rows (e.g. fresh genuine rows, to check that
