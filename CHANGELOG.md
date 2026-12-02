@@ -170,6 +170,11 @@
   clean held-out rows are reported.  It used to score a corrupted copy of
   HIF's own fit rows from one seed-42 sample for every seed.  The defaults
   are fixed a priori; the script does not select them.
+- All downstream-utility results use the leakage-free protocol (the real
+  sample is split before the generator, HIF or any filter is fitted).  Script
+  19 gains the rules-only filter arm (rules mined on the training split) and
+  a per-filter paired summary; script 04, its overlapping-cohort predecessor,
+  is removed.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
 ## 1.0.0 — submitted version

@@ -28,41 +28,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _exp_utils import (
     audit_hif,
     generate,
+    rule_mask,
     utility_cohort,
     utility_metrics_on_holdout,
 )
 
+FILTERS = ("hif", "rules")  # HIF and the rules-only baseline
+
 
 def _paired_summary(raw: pd.DataFrame) -> pd.DataFrame:
-    valid = raw.dropna(subset=["f1_full", "f1_hif"]).copy()
-    valid["delta_f1"] = valid["f1_hif"] - valid["f1_full"]
-    n = len(valid)
-    if n >= 2:
-        ci_low, ci_high = stats.t.interval(
-            0.95,
-            n - 1,
-            loc=valid["delta_f1"].mean(),
-            scale=stats.sem(valid["delta_f1"]),
-        )
-    else:
-        ci_low, ci_high = np.nan, np.nan
-    p_value = (
-        stats.ttest_rel(valid["f1_full"], valid["f1_hif"]).pvalue if n >= 2 else np.nan
-    )
-    return pd.DataFrame(
-        [
+    """Paired F1 change of each filter against the unfiltered cohort."""
+    out = []
+    for name in FILTERS:
+        valid = raw.dropna(subset=["f1_full", f"f1_{name}"])
+        delta = valid[f"f1_{name}"] - valid["f1_full"]
+        n = len(valid)
+        if n >= 2:
+            ci_low, ci_high = stats.t.interval(
+                0.95, n - 1, loc=delta.mean(), scale=stats.sem(delta)
+            )
+            p_value = stats.ttest_rel(valid["f1_full"], valid[f"f1_{name}"]).pvalue
+        else:
+            ci_low = ci_high = p_value = np.nan
+        out.append(
             {
+                "filter": name,
                 "n_valid_seeds": n,
                 "f1_full_mean": valid["f1_full"].mean(),
-                "f1_hif_mean": valid["f1_hif"].mean(),
-                "delta_f1_mean": valid["delta_f1"].mean(),
-                "retention_mean_pct": valid["retention_pct"].mean(),
+                "f1_filtered_mean": valid[f"f1_{name}"].mean(),
+                "delta_f1_mean": delta.mean(),
+                "retention_mean_pct": valid[f"retention_{name}_pct"].mean(),
                 "paired_ttest_p": p_value,
                 "delta_f1_ci_low": ci_low,
                 "delta_f1_ci_high": ci_high,
             }
-        ]
-    )
+        )
+    return pd.DataFrame(out)
 
 
 def run_experiment(
@@ -90,7 +91,7 @@ def run_experiment(
         )
     if raw_path.exists() and not overwrite:
         existing = pd.read_csv(raw_path)
-        required = {"dataset", "target", "generator", "seed", "test_size"}
+        required = {"dataset", "target", "generator", "seed", "test_size", "f1_rules"}
         if not required.issubset(existing.columns):
             raise ValueError(f"Raw checkpoint has an incompatible schema: {raw_path}")
         # Earlier checkpoints predate this field.  They are compatible only
@@ -129,20 +130,23 @@ def run_experiment(
             raise ValueError(f"Generator output is missing target '{target}'")
 
         hif_result = audit_hif(train_real, synthetic, seed=seed)
-        keep_mask = ~np.asarray(hif_result["row_flags"], dtype=bool)
-        synthetic_hif = synthetic.loc[keep_mask].reset_index(drop=True)
-
+        keep = {
+            "hif": ~np.asarray(hif_result["row_flags"], dtype=bool),
+            # Rules-only baseline: rules mined on the real training split.
+            "rules": rule_mask(train_real, synthetic) < 0.5,
+        }
         full = utility_metrics_on_holdout(
             train_real, synthetic, test_real, target, seed
         )
-        filtered = (
-            utility_metrics_on_holdout(
-                train_real, synthetic_hif, test_real, target, seed
+        filtered, retention = {}, {}
+        for name, mask in keep.items():
+            kept = synthetic.loc[mask].reset_index(drop=True)
+            retention[name] = len(kept) / len(synthetic) * 100
+            filtered[name] = (
+                utility_metrics_on_holdout(train_real, kept, test_real, target, seed)
+                if len(kept) >= 10
+                else {"f1": np.nan, "accuracy": np.nan}
             )
-            if len(synthetic_hif) >= 10
-            else {"f1": np.nan, "accuracy": np.nan}
-        )
-        retention = len(synthetic_hif) / len(synthetic) * 100
         rows.append(
             {
                 "dataset": dataset_id,
@@ -155,20 +159,29 @@ def run_experiment(
                 "n_real_test": len(test_real),
                 "n_synthetic": len(synthetic),
                 "test_size": test_size,
-                "retention_pct": retention,
                 "hif_score": hif_result["hif_score"],
                 "violation_rate": hif_result["violation_rate"],
                 "f1_full": full["f1"],
                 "accuracy_full": full["accuracy"],
-                "f1_hif": filtered["f1"],
-                "accuracy_hif": filtered["accuracy"],
+                **{
+                    key: value
+                    for name in FILTERS
+                    for key, value in (
+                        (f"retention_{name}_pct", retention[name]),
+                        (f"f1_{name}", filtered[name]["f1"]),
+                        (f"accuracy_{name}", filtered[name]["accuracy"]),
+                    )
+                },
             }
         )
         pd.DataFrame(rows).to_csv(raw_path, index=False)
         print(
             f"seed={seed} train={len(train_real)} test={len(test_real)} "
-            f"retention={retention:.1f}% full_f1={full['f1']:.3f} "
-            f"hif_f1={filtered['f1']:.3f}",
+            f"full_f1={full['f1']:.3f} "
+            + " ".join(
+                f"{name}: f1={filtered[name]['f1']:.3f} (kept {retention[name]:.1f}%)"
+                for name in FILTERS
+            ),
             flush=True,
         )
 

@@ -144,6 +144,12 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(
     runner.generate = fake_generate
     runner.audit_hif = fake_audit
     runner.utility_metrics_on_holdout = fake_utility
+
+    def fake_rule_mask(train: pd.DataFrame, synthetic: pd.DataFrame):
+        calls["rule_rows"] = set(train["row_id"])
+        return np.zeros(len(synthetic))
+
+    runner.rule_mask = fake_rule_mask
     raw_path, summary_path = runner.run_experiment(
         dataset_id="toy",
         target="target",
@@ -156,6 +162,10 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(
 
     assert calls["generator_rows"] == calls["auditor_rows"]
     assert calls["generator_rows"] == calls["utility_train_rows"]
+    assert calls["generator_rows"] == calls["rule_rows"]  # rules: train rows only
+    assert calls["rule_rows"].isdisjoint(calls["utility_test_rows"])
+    summary = pd.read_csv(summary_path)
+    assert set(summary["filter"]) == {"hif", "rules"}
     assert raw_path.exists()
     assert summary_path.exists()
 
