@@ -95,8 +95,11 @@ class NeighborInvariantContinuity:
     ) -> tuple[np.ndarray | None, int]:
         n_feat = x_encoded.shape[1]
         n_samples = x_encoded.shape[0]
-        if n_feat < 1 or n_samples < 2:
+        if n_samples < 2:
             return None, 0
+        if n_feat < 1:  # no categorical context: empty embedding
+            self.pca = None
+            return np.zeros((n_samples, 0)), 0
 
         dim_cap = self.config.latent_dim_cap if self.config else 32
         n_comp = max(1, min(n_samples // 2, n_feat, dim_cap))
@@ -125,6 +128,10 @@ class NeighborInvariantContinuity:
     ) -> None:
         if verbose:
             logger.debug(f"Regressing variable '{column_name}'...")
+        if self._features(latent, numeric_ctx, column_name).shape[1] == 0:
+            # Nothing to predict this column from: it cannot be audited
+            # conditionally (its marginal is checked elsewhere).
+            return
 
         y_raw = np.asarray(column_values, dtype=float)
         valid_mask = ~np.isnan(y_raw)
@@ -225,18 +232,20 @@ class NeighborInvariantContinuity:
         numeric_context: pd.DataFrame | None = None,
     ) -> tuple[float, np.ndarray]:
         """Score continuous features for manifold continuity violations."""
-        if self.pca is None or not self.regressors:
+        if not self.regressors:
             raise ValueError(
                 "NeighborInvariantContinuity must be fitted before score()."
             )
 
-        if x_precomputed is not None:
-            x_aligned = x_precomputed
+        if self.pca is None:  # fitted without categorical context
+            latent = np.zeros((len(continuous_df), 0))
         else:
-            x_aligned = self.encoder.transform(categorical_df)
-
-        x_scaled = self.latent_scaler.transform(x_aligned)
-        latent = self.pca.transform(x_scaled)
+            if x_precomputed is not None:
+                x_aligned = x_precomputed
+            else:
+                x_aligned = self.encoder.transform(categorical_df)
+            x_scaled = self.latent_scaler.transform(x_aligned)
+            latent = self.pca.transform(x_scaled)
         numeric_ctx = self._scale_numeric_context(numeric_context, fit=False)
         row_penalties = np.zeros(len(continuous_df))
         self.column_penalties = {}

@@ -21,6 +21,11 @@
 - Aggregators: geometric (default), arithmetic, harmonic, product, min, vote;
   ablation modes `lse_rules` and `nic_rules` added.
 - Each flagged row is attributed to a layer and a column.
+- One-hot features have positional names, so a column whose name prefixes
+  another (`age` / `age_group`) can no longer leak a hub's own column into its
+  sentinel; label-based names could also collide.
+- NIC's categorical context is the categorical columns only; tables without
+  categorical columns no longer predict a numeric column from its own bin.
 - Binning labels depend only on the fitted edges (constant subsets of a column
   were previously relabelled `bin_0`).
 - `LSEConfig.cv_splits`, `high_cardinality_cap` and `confidence_floor` are now

@@ -60,3 +60,37 @@ def test_nic_outlier_detection():
     _, p_out = scorer.score(syn_cat, syn_num_out)
 
     assert p_out[0] > p_in[0]
+
+
+def test_numeric_only_table_never_predicts_a_column_from_itself():
+    import numpy as np
+    import pandas as pd
+
+    from tabular_polygraph.fidelity.hif import HIFAuditor
+
+    rng = np.random.default_rng(0)
+    real = pd.DataFrame(rng.normal(size=(800, 3)), columns=["a", "b", "c"])
+    nic = HIFAuditor().fit(real).nic_auditor
+    assert nic.pca is None  # no categorical context -> no embedding
+    for col, reg in nic.regressors.items():
+        assert reg.n_features_in_ == 2, col  # exactly the other numeric columns
+    # Independent columns: a self-leak would make these near-perfect (R^2 ~ 0.9).
+    fresh = pd.DataFrame(rng.normal(size=(800, 3)), columns=["a", "b", "c"])
+    ctx = nic._scale_numeric_context(fresh, fit=False)
+    for col, reg in nic.regressors.items():
+        x = nic._features(np.zeros((len(fresh), 0)), ctx, col)
+        y = nic.scalers[col].transform(fresh[[col]].to_numpy()).ravel()
+        r2 = 1 - np.mean((y - reg.predict(x)) ** 2) / np.var(y)
+        assert r2 < 0.1, (col, r2)
+
+
+def test_single_numeric_column_is_skipped_not_crashing():
+    import numpy as np
+    import pandas as pd
+
+    from tabular_polygraph.fidelity.hif import hif_score
+
+    rng = np.random.default_rng(1)
+    real = pd.DataFrame({"x": rng.normal(size=300)})
+    res = hif_score(real, real)
+    assert "nic" not in res["active_layers"]
