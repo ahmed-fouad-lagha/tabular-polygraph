@@ -210,8 +210,6 @@ def fidelity_report(
     random_state: int | None = None,
     verbose: bool = False,
     progress_callback: Any | None = None,
-    include_privacy: bool = False,
-    privacy_n_attacks: int = 300,
     hif_target_frr: float | None = None,
     hif_config: HIFConfig | None = None,
 ) -> dict:
@@ -249,24 +247,6 @@ def fidelity_report(
     pipeline = FidelityPipeline(config)
     report = pipeline.run(real, synthetic)
     report_dict = report.to_dict()
-
-    if include_privacy:
-        from tabular_polygraph.privacy import privacy_audit
-
-        try:
-            privacy_report = privacy_audit(
-                real,
-                synthetic,
-                real_holdout=None,
-                holdout_frac=0.2,
-                quasi_id_cols=None,
-                numeric_cols=None,
-                n_attacks=privacy_n_attacks,
-                seed=hif.random_state,
-            )
-            report_dict["privacy"] = privacy_report
-        except Exception as e:
-            logging.getLogger(__name__).warning(f"Privacy audit failed: {e}")
 
     return report_dict
 

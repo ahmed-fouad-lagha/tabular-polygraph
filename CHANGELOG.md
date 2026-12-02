@@ -65,6 +65,13 @@
   *synthetic* row, so a generator copying its training data scored ~1; it now
   scores 0 (copula data: 0.84-0.97).
 
+- The privacy module (`privacy_audit`, `--privacy`) is removed.  Checked against
+  Anonymeter and a true holdout, its membership-inference, singling-out and
+  linkability scores rated a generator that copies its training data as low
+  risk, and its exact-copy check depended on dtypes.  The manuscript does not
+  use these metrics; a faithful implementation (e.g. Anonymeter) can be added
+  later as a separately validated component.
+
 ### API
 - `hif_score` returns `row_flags`, `row_validity`, `row_attribution`,
   `row_attribution_layer`, `layer_pvalues`, `calibration_validity`, per-rule

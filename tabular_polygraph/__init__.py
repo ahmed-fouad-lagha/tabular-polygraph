@@ -12,16 +12,17 @@ from .generators import (
     BaseGenerator,
     CTGANGenerator,
     GaussianCopulaGenerator,
+    TabDDPMGenerator,
     TVAEGenerator,
     VineCopulaGenerator,
 )
 from .io import read, validate, write
-from .privacy import format_audit, privacy_audit
 
 __all__ = [
     "BaseGenerator",
     "CTGANGenerator",
     "GaussianCopulaGenerator",
+    "TabDDPMGenerator",
     "TVAEGenerator",
     "VineCopulaGenerator",
     "list_datasets",
@@ -32,7 +33,5 @@ __all__ = [
     "read",
     "write",
     "validate",
-    "privacy_audit",
-    "format_audit",
     "hif_score",
 ]
