@@ -2,6 +2,8 @@
 
 <div align="center">
 
+<img src="assets/logo.png" alt="Tabular Polygraph logo" width="140"/>
+
 [![CI](https://github.com/ahmed-fouad-lagha/tabular-polygraph/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmed-fouad-lagha/tabular-polygraph/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.12-blue)](requirements.lock)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.x-ee4c2c)](https://pytorch.org)
@@ -14,10 +16,10 @@
 
 </div>
 
-The Hybrid Integrity Framework (HIF) is a row-level diagnostic for synthetic tabular data. Aggregate metrics can show close marginal alignment even when individual synthetic rows are inconsistent with conditional structure learned from real reference data. HIF combines conditional sentinel classifiers, numeric residual checks, and mined implication rules to assign every synthetic row a conditional-consistency score. It is a diagnostic relative to the available reference data, not a universal validity certificate.
+The Hybrid Integrity Framework (HIF) is a row-level audit for synthetic tabular data. Aggregate metrics can show close marginal alignment even when individual synthetic rows break dependencies present in the real data. HIF checks every synthetic row with three complementary layers (sentinel classifiers for categorical dependencies, residual checks for numeric columns, and mined implication rules), turns each layer's score into a conformal p-value against held-out real rows, and flags the row when the combined validity falls below a calibrated threshold. The threshold is set so that a genuine row is flagged with probability at most a chosen rate (5% by default; guaranteed when the held-out and audited genuine rows are exchangeable), and every flag names the layer and column responsible. HIF is a diagnostic relative to the available reference data, not a universal validity certificate.
 
 <p align="center">
-	<img src="assets/hif_architecture.svg" alt="Hybrid Integrity Framework Architecture" width="88%"/>
+	<img src="assets/hif_architecture.png" alt="Hybrid Integrity Framework architecture" width="88%"/>
 	<br>
 	<em>Figure 1: The Hybrid Integrity Framework (HIF)</em>
 </p>
@@ -131,7 +133,8 @@ syn = pd.read_csv("synthetic.csv")
 
 # 2. Generate a fidelity report, including the HIF diagnostic
 report = fidelity_report(real, syn, dataset_type="cross_sectional")
-print(f"Hybrid Integrity Score: {report['summary']['logic_score']}%")
+# hif_score: share of synthetic rows that pass the audit
+print(f"HIF pass rate: {report['summary']['hif_score']:.1%}")
 
 # 3. Row-level audit: flags, penalties and attribution
 # Penalties lie in [0, 1]; higher values mean less consistent with the reference
