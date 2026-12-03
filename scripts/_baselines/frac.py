@@ -48,8 +48,16 @@ Adaptations, all disclosed:
   code read them from training and test rows together, which makes a row's
   score depend on the batch it is scored with);
 * an observed category the training rows never show has probability 0; its
-  surprisal is floored at -log2(1e-99) like the numeric error model's, rather
-  than infinite, so the remaining features still rank such rows.
+  surprisal is floored at -log2(1e-99) like the numeric error model's, as in
+  the authors' later release (``src_r5``; the DMKD code gives infinity), so
+  the remaining features still rank such rows;
+* missing numeric predictors take the training median (the authors' code:
+  the midpoint of the training range);
+* SVM classifiers predict the class of the decision function; the authors'
+  LIBSVM runs (``-b 1``) predicted the most probable class after Platt
+  scaling, which can differ for close or multi-class cases;
+* nominal predictors are compared by value (1 and 1.0 are one level), as the
+  authors' code does by parsing every value from text.
 
 ``attribute`` returns sum_p NS_{p,i}(x) per feature, an exact additive
 decomposition of the score.  A corrupted column j also raises the surprisal of
@@ -71,6 +79,8 @@ from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.svm import SVC, SVR
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+
+from tabular_polygraph._utils.columns import _code_text
 
 from .base import Detector, PrunedTree, is_categorical
 
@@ -270,9 +280,11 @@ class FRaCDetector(Detector):
 
     @staticmethod
     def _as_input(frame: pd.DataFrame, nominal: dict) -> pd.DataFrame:
+        """Nominal inputs as text by value, so 1 and 1.0 are the same level
+        (a generator may return floats for an integer column)."""
         out = frame.copy()
         for col in nominal:
-            out[col] = out[col].astype(str)
+            out[col] = out[col].map(_code_text)
         return out
 
     # fit / score -------------------------------------------------------------

@@ -90,3 +90,12 @@ def test_constant_and_missing_values():
 def test_unknown_learner_is_rejected():
     with pytest.raises(ValueError, match="learner must be one of"):
         ALSODetector(learner="m5")
+
+
+def test_attribute_known_on_fewer_rows_than_folds():
+    rng = np.random.default_rng(5)
+    x = rng.normal(size=60)
+    real = pd.DataFrame({"x": x, "y": 2 * x + rng.normal(scale=0.1, size=60)})
+    real.loc[6:, "y"] = np.nan  # y known on 6 rows, fewer than the 10 folds
+    det = ALSODetector(seed=0).fit(real)
+    assert np.isfinite(det.score(real)).all()

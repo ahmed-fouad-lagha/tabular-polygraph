@@ -270,6 +270,16 @@
   every real row satisfies: Supermarket Sales (four identities, branch-city)
   and Online Purchases (two identities).  Adult, Credit Default and Census
   ACS have no such rules; a test checks every rule against all real rows.
+- Baselines checked against their papers and the authors' code (ALSO:
+  weights equal the reference package's to 6 decimals; Data-SUITE: conformal
+  intervals identical to `nonconformist` 2.1.0's).  FRaC compared nominal
+  predictor values as text, so a 0/1 column scored differently as int and as
+  float (a generator returning 0.0/1.0 had its rows flagged for that alone);
+  values are now compared by value.  ALSO chooses a classifier's pruning by
+  the Brier score it uses, not accuracy, and draws folds over the rows whose
+  value is known (a column known on fewer rows than folds failed).  The
+  remaining differences from the authors' code are listed in each module
+  docstring.
 - The error-detection experiment (script 05) runs HIF and every baseline on
   one split per seed (model 60%, calibration 20%, evaluation 20%), all
   calibrated on the same calibration rows to the same false-rejection rate;
