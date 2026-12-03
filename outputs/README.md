@@ -1,9 +1,9 @@
 # Experiment outputs
 
 Every script in `scripts/` writes its results here (`--output-dir`, default
-`outputs`).  The results of the originally submitted manuscript are those of
-release v1.0.0 (git tag `v1.0.0`, Zenodo DOI 10.5281/zenodo.24664527); git
-history records how each file changed since.  Run logs go to `logs/`, which is
+`outputs`).  The results produced by release v1.0.0 are kept at git tag
+`v1.0.0` (Zenodo DOI 10.5281/zenodo.24664527); git history records how each
+file changed since.  Run logs go to `logs/`, which is
 not tracked.
 
 | Script | Files |
@@ -33,7 +33,7 @@ standard error and 95% t-interval (`_mean`, `_sem`, `_ci_low`, `_ci_high`;
 `seed_summary` in `scripts/_exp_utils.py`).  Paired differences (10, 15,
 19-22) have their own 95% t-intervals.
 
-The paper's tables are generated from these files:
+LaTeX tables of the results are generated from these files:
 `python scripts/make_tables.py --outputs outputs --dest <dir>` writes one
 `tabular` per table to `<dir>/<name>.tex`, computed from the per-seed files.
 

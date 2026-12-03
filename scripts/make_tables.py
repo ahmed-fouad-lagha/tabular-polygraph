@@ -1,5 +1,5 @@
 """
-The paper's tables, generated from the experiment outputs.
+LaTeX tables of the results, generated from the experiment outputs.
 
 Every table is computed from the per-seed (``_raw``) files with one summary
 function (``seed_summary``: mean over seeds, standard error, 95% t-interval),
@@ -8,7 +8,7 @@ between two filters are paired per seed.  Where a script's own summary file
 already has that layout it is read directly.
 
 Each table is written as a ``tabular`` (booktabs) to ``<dest>/<name>.tex``;
-captions and labels stay in the manuscript, which ``\\input``s these files.
+captions and labels belong to the document that ``\\input``s these files.
 A table whose inputs are missing is skipped with a message, so a partial run
 produces the tables it can.  Nothing is marked "best": with overlapping
 intervals that would mislead.
@@ -17,7 +17,7 @@ Cells: ``mean ± SEM`` for a per-seed quantity, ``+d [lo, hi]`` for a paired
 difference with its 95% interval, ``--`` when undefined.
 
 Run:
-    python scripts/make_tables.py --outputs outputs --dest manuscript/revised/tables
+    python scripts/make_tables.py --outputs outputs --dest tables
 """
 
 from __future__ import annotations
@@ -177,8 +177,8 @@ def tabular(
     ``group_breaks``; a row given as a string (``group_header``) is
     written as is.  ``spans`` adds a header line above ``header`` of
     ``(text, number of columns)`` covering every column, each non-empty text
-    ruled underneath.  The outer column padding is removed (``@{}``), as in
-    the manuscript's tables."""
+    ruled underneath.  The outer column padding is removed (``@{}``) so the
+    table aligns with the text block."""
     align = "@{}" + (align or "l" * len(header)) + "@{}"
     breaks = set(group_breaks or [])
     lines = [f"\\begin{{tabular}}{{{align}}}", "\\toprule"]

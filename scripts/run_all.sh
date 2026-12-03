@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Every experiment of the paper, in dependency order, with the arguments the
-# paper uses.  Results go to outputs/, one log per step to logs/.
+# Every experiment, in dependency order, with the arguments of the reported
+# results.  Results go to outputs/, one log per step to logs/.
 #
 #   bash scripts/run_all.sh                 # everything
 #   bash scripts/run_all.sh 05 06           # only the steps whose id starts so

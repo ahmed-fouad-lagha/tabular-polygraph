@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 — journal revision (unreleased)
+## 2.0.0 (unreleased)
 
 ### HIF method
 - Leave-one-out calibration p-values are computed from integer counts, so a
@@ -61,8 +61,8 @@
 ### Metrics
 - The vine copula generator fitted the independence copula: its default
   truncation level 0 means *no* trees in pyvinecopulib, so every numeric
-  dependence was lost (a 0.9 correlation came out as 0.0).  This was so in
-  v1.0.0, i.e. the submitted vine results.  The default now fits the full
+  dependence was lost (a 0.9 correlation came out as 0.0).  This affects
+  every vine-copula result produced with v1.0.0.  The default now fits the full
   vine (`trunc_lvl=None`); 0 is refused.
 - The correlation ratio ignores unused levels of a categorical dtype (an
   absent level made an independent pair score a perfect association).
@@ -118,9 +118,9 @@
 - The privacy module (`privacy_audit`, `--privacy`) is removed.  Checked against
   Anonymeter and a true holdout, its membership-inference, singling-out and
   linkability scores rated a generator that copies its training data as low
-  risk, and its exact-copy check depended on dtypes.  The manuscript does not
-  use these metrics; a faithful implementation (e.g. Anonymeter) can be added
-  later as a separately validated component.
+  risk, and its exact-copy check depended on dtypes.  A faithful
+  implementation (e.g. Anonymeter) can be added later as a separately
+  validated component.
 
 ### API
 - `hif_score` returns `row_flags`, `row_validity`, `row_attribution`,
@@ -206,8 +206,8 @@
   steps.
 
 ### Experiments
-- `scripts/make_tables.py` writes the paper's tables (booktabs `tabular`
-  bodies) from the per-seed outputs, every cell computed with `seed_summary`
+- `scripts/make_tables.py` writes LaTeX tables of the results (booktabs
+  `tabular` bodies) from the per-seed outputs, every cell computed with `seed_summary`
   (mean ± SEM; paired differences with their 95% t-interval).  A table whose
   inputs are missing is skipped; one with a malformed input is reported and
   the script exits with status 1, after writing the others.
@@ -240,8 +240,8 @@
   error log lists the failures of the current run only; script 02 reports
   an undefined Spearman correlation (a metric constant across levels) as
   missing, not 0; script 15 explains an empty comparison family.
-- `scripts/run_all.sh` runs every experiment of the paper, in dependency
-  order and with the arguments the paper uses, logging each step to `logs/`.
+- `scripts/run_all.sh` runs every experiment in dependency order, with
+  the arguments of the reported results, logging each step to `logs/`.
 - Downstream utility is evaluated only on datasets with a genuine target
   (Adult, Credit, Census ACS; `UTILITY_TARGETS`).  In Online Purchases and
   Supermarket Sales every learnable target is an arithmetic identity of other
@@ -360,16 +360,15 @@
   filter at the same retention, HIF's flag rate on synthetic rows, and its
   false-rejection rate on held-out genuine rows.  Gaps compare groups with
   at least 30 rows.
-- Aggregators across the number of attributes (script 25, new; reviewer 1,
-  comment 1): per seed, nested column subsets of Credit (4, 8, 12, 16, 24
+- Aggregators across the number of attributes (script 25, new): per
+  seed, nested column subsets of Credit (4, 8, 12, 16, 24
   columns, each with the table's share of numeric columns) and, at each
   width, every aggregator of the full model fitted and calibrated on the
   same rows.  Reports the measured false-rejection rate on genuine rows and
   detection of each planted error type.  The HIF variants and the detection
   loop of script 06 moved to `_detection.py` (`VARIANTS`,
   `variant_auditor`, `detection_rows`) so both scripts share them.
-- Every table reports its spread across seeds the same way (reviewer 1,
-  comment 8b): one helper, `seed_summary`, gives per metric the mean over
+- Every table reports its spread across seeds the same way: one helper, `seed_summary`, gives per metric the mean over
   seeds, its standard error and 95% t-interval.  Scripts 02, 03, 05, 06, 07,
   09, 14, 17, 18 and 23 use it; before, 03 and 17 gave standard deviations,
   05, 06, 07 and 09 standard errors, and 02, 18 and 23 the mean only.
@@ -454,6 +453,6 @@
   (script 22) uses the same encoding.
 - Scripts use the auditor's `row_flags`; threshold sweeps vary `target_frr`.
 
-## 1.0.0 — submitted version
+## 1.0.0
 
 Archived at https://doi.org/10.5281/zenodo.24664527.

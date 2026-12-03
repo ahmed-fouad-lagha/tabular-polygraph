@@ -60,7 +60,5 @@ real_*.csv
 *.nav
 logs/
 
-manuscript/
-comments.md
 data/synthetic_cache/
 .references/
