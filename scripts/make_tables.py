@@ -1,0 +1,1276 @@
+"""
+The paper's tables, generated from the experiment outputs.
+
+Every table is computed from the per-seed (``_raw``) files with one summary
+function (``seed_summary``: mean over seeds, standard error, 95% t-interval),
+so all tables report the same statistics computed the same way; differences
+between two filters are paired per seed.  Where a script's own summary file
+already has that layout it is read directly.
+
+Each table is written as a ``tabular`` (booktabs) to ``<dest>/<name>.tex``;
+captions and labels stay in the manuscript, which ``\\input``s these files.
+A table whose inputs are missing is skipped with a message, so a partial run
+produces the tables it can.  Nothing is marked "best": with overlapping
+intervals that would mislead.
+
+Cells: ``mean ± SEM`` for a per-seed quantity, ``+d [lo, hi]`` for a paired
+difference with its 95% interval, ``--`` when undefined.
+
+Run:
+    python scripts/make_tables.py --outputs outputs --dest manuscript/revised/tables
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+# ruff: noqa: E402
+from _exp_utils import seed_summary
+
+DECIMALS = 3
+TOP_LEVEL = 0.4  # corruption level of the main detection tables
+
+DATASETS = {
+    "census_acs": "Census ACS",
+    "adult": "Adult",
+    "credit": "Credit",
+    "online_purchases": "Online Purchases",
+    "supermarket_sales": "Supermarket Sales",
+}
+GENERATORS = {
+    "gaussian": "Gaussian copula",
+    "gaussian_copula": "Gaussian copula",
+    "vine": "Vine copula",
+    "ctgan": "CTGAN",
+    "tvae": "TVAE",
+    "tabddpm": "TabDDPM",
+    "sdv_gaussian_copula": "SDV Gaussian copula",
+}
+METHODS = {
+    "HIF": "HIF",
+    "FRaC": "FRaC",
+    "ALSO": "ALSO",
+    "Data-SUITE (uncertainty)": "Data-SUITE (unc.)",
+    "Data-SUITE (inconsistency)": "Data-SUITE (inc.)",
+    "Long et al. rules": "Rule checks",
+    "GMM": "Gaussian mixture",
+    "IsolationForest": "Isolation Forest",
+    "LOF": "LOF",
+}
+CORRUPTIONS = {
+    "marginal_resampling": "Marginal resampling",
+    "conditional_swap": "Conditional swap",
+    "imputation_artifact": "Imputation artefact",
+    "near_duplicate": "Near duplicate",
+    "real_shifted": "Shifted genuine",
+}
+VARIANTS = [
+    "Full (geometric)",
+    "LSE",
+    "NIC",
+    "Rules",
+    "LSE+NIC",
+    "LSE+Rules",
+    "NIC+Rules",
+    "Full (arithmetic)",
+    "Full (harmonic)",
+    "Full (product)",
+    "Full (min)",
+    "Full (vote)",
+]
+AGGREGATORS = ["geometric", "arithmetic", "harmonic", "product", "min", "vote"]
+
+
+# --------------------------------------------------------------------------
+# cell formatting
+
+
+def _finite(*values) -> bool:
+    return all(v is not None and np.isfinite(v) for v in values)
+
+
+def num(value: float, digits: int = DECIMALS, sign: bool = False) -> str:
+    """``value`` rounded, with a typeset minus sign and no negative zero."""
+    value = round(float(value), digits) + 0.0  # -0.0 + 0.0 == 0.0
+    text = f"{value:{'+' if sign else ''}.{digits}f}"
+    return "$-$" + text[1:] if text.startswith("-") else text
+
+
+def fmt(mean, sem=np.nan, digits: int = DECIMALS) -> str:
+    """``mean ± sem`` (``mean`` alone when the spread is undefined)."""
+    if not _finite(mean):
+        return "--"
+    if not _finite(sem):
+        return num(mean, digits)
+    return f"{num(mean, digits)} $\\pm$ {num(sem, digits)}"
+
+
+def fmt_delta(mean, low, high, digits: int = DECIMALS) -> str:
+    """A paired difference with its 95% interval: ``+d [lo, hi]``."""
+    if not _finite(mean):
+        return "--"
+    if not _finite(low, high):
+        return num(mean, digits, sign=True)
+    return f"{num(mean, digits, sign=True)} [{num(low, digits, sign=True)}, {num(high, digits, sign=True)}]"
+
+
+def cell(row: pd.Series, metric: str, digits: int = DECIMALS, scale: float = 1.0):
+    """``mean ± sem`` of ``metric`` from a ``seed_summary`` row."""
+    return fmt(
+        row.get(f"{metric}_mean", np.nan) * scale,
+        row.get(f"{metric}_sem", np.nan) * scale,
+        digits,
+    )
+
+
+def delta_cell(row: pd.Series, metric: str, digits: int = DECIMALS) -> str:
+    return fmt_delta(
+        row.get(f"{metric}_mean", np.nan),
+        row.get(f"{metric}_ci_low", np.nan),
+        row.get(f"{metric}_ci_high", np.nan),
+        digits,
+    )
+
+
+def label(mapping: dict[str, str], key) -> str:
+    return mapping.get(key, str(key).replace("_", r"\_"))
+
+
+def ordered(frame: pd.DataFrame, column: str, order) -> pd.DataFrame:
+    """Rows sorted by ``order`` of ``column`` (unknown values last, as found)."""
+    rank = {v: i for i, v in enumerate(order)}
+    key = frame[column].map(lambda v: rank.get(v, len(rank)))
+    return (
+        frame.assign(_rank=key)
+        .sort_values("_rank", kind="stable")
+        .drop(columns="_rank")
+    )
+
+
+# --------------------------------------------------------------------------
+# tabular
+
+
+def stack(*lines: str) -> str:
+    """A header cell on several lines."""
+    if len(lines) == 1:
+        return lines[0]
+    return "\\begin{tabular}[b]{@{}c@{}}" + r" \\ ".join(lines) + "\\end{tabular}"
+
+
+def tabular(
+    header: list[str],
+    rows: list[list[str] | str],
+    align: str | None = None,
+    group_breaks: list[int] | None = None,
+    spans: list[tuple[str, int]] | None = None,
+) -> str:
+    """A booktabs ``tabular``; a ``\\midrule`` precedes each row index in
+    ``group_breaks``; a row given as a string (``group_header``) is
+    written as is.  ``spans`` adds a header line above ``header`` of
+    ``(text, number of columns)`` covering every column, each non-empty text
+    ruled underneath.  The outer column padding is removed (``@{}``), as in
+    the manuscript's tables."""
+    align = "@{}" + (align or "l" * len(header)) + "@{}"
+    breaks = set(group_breaks or [])
+    lines = [f"\\begin{{tabular}}{{{align}}}", "\\toprule"]
+    if spans:
+        if sum(n for _, n in spans) != len(header):
+            raise ValueError("spans must cover the header")
+        cells, rules, start = [], [], 1
+        for text, n in spans:
+            cells.append(
+                text if n == 1 or not text else f"\\multicolumn{{{n}}}{{c}}{{{text}}}"
+            )
+            if text:
+                rules.append(f"\\cmidrule(lr){{{start}-{start + n - 1}}}")
+            start += n
+        lines += [" & ".join(cells) + r" \\", "".join(rules)]
+    lines.append(" & ".join(header) + r" \\")
+    lines.append("\\midrule")
+    for i, row in enumerate(rows):
+        if i in breaks and i > 0:
+            lines.append("\\midrule")
+        lines.append(row if isinstance(row, str) else " & ".join(row) + r" \\")
+    lines += ["\\bottomrule", "\\end{tabular}", ""]
+    return "\n".join(lines)
+
+
+def group_header(text: str, ncols: int) -> str:
+    """A row spanning the table that heads a block of rows."""
+    return f"\\multicolumn{{{ncols}}}{{@{{}}l}}{{{text}}} \\\\"
+
+
+def grouped_rows(
+    frame: pd.DataFrame, group: str, make_row: Callable[[pd.Series, bool], list[str]]
+) -> tuple[list[list[str]], list[int]]:
+    """Rows of ``frame`` with the group's label on its first row only."""
+    rows, breaks, previous = [], [], object()
+    for _, r in frame.iterrows():
+        first = r[group] != previous
+        if first:
+            breaks.append(len(rows))
+            previous = r[group]
+        rows.append(make_row(r, first))
+    return rows, breaks
+
+
+def read(path: Path) -> pd.DataFrame | None:
+    return pd.read_csv(path) if path.exists() else None
+
+
+def paired(
+    raw: pd.DataFrame, keys: list[str], a: str, b: str, name: str
+) -> pd.DataFrame:
+    """Per-group paired difference ``a - b`` over seeds."""
+    frame = raw.assign(**{name: raw[a] - raw[b]})
+    return seed_summary(frame, keys, [name], decimals=6)
+
+
+# --------------------------------------------------------------------------
+# tables
+
+
+def table_architecture(out: Path) -> str | None:
+    """Cross-architecture audit (script 03) with the real-data reference (14)."""
+    raw = read(out / "full_benchmark.csv")
+    if raw is None:
+        return None
+    metrics = ["ks_complement", "alpha_precision", "beta_recall", "hif_score"]
+    s = seed_summary(raw, ["dataset", "generator"], metrics, decimals=6)
+    real = read(out / "real_data_reference_raw.csv")
+    if real is not None:
+        held = real[real["split"] == "held_out"].assign(generator="real")
+        s = pd.concat(
+            [
+                s,
+                seed_summary(held, ["dataset", "generator"], ["hif_score"], decimals=6),
+            ],
+            ignore_index=True,
+        )
+    s = ordered(ordered(s, "generator", [*GENERATORS, "real"]), "dataset", DATASETS)
+
+    def row(r, first):
+        name = (
+            "Real (held out)"
+            if r["generator"] == "real"
+            else label(GENERATORS, r["generator"])
+        )
+        return [
+            label(DATASETS, r["dataset"]) if first else "",
+            name,
+            *(cell(r, m) for m in metrics),
+        ]
+
+    rows, breaks = grouped_rows(s, "dataset", row)
+    header = [
+        "Dataset",
+        "Generator",
+        "KS",
+        r"$\alpha$-precision",
+        r"$\beta$-recall",
+        stack("HIF", "pass rate"),
+    ]
+    return tabular(header, rows, "llcccc", breaks)
+
+
+def table_layers(out: Path) -> str | None:
+    """Share of synthetic rows each HIF layer rejects at the target rate (03)."""
+    raw = read(out / "full_benchmark.csv")
+    if raw is None:
+        return None
+    metrics = [
+        "lse_violation_rate",
+        "nic_violation_rate",
+        "rule_violation_rate",
+        "violation_rate",
+    ]
+    s = seed_summary(raw, ["dataset", "generator"], metrics, decimals=6)
+    s = ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+
+    def row(r, first):
+        return [
+            label(DATASETS, r["dataset"]) if first else "",
+            label(GENERATORS, r["generator"]),
+            *(cell(r, m) for m in metrics),
+        ]
+
+    rows, breaks = grouped_rows(s, "dataset", row)
+    return tabular(
+        ["Dataset", "Generator", "LSE", "NIC", "Rules", "Flagged (HIF)"],
+        rows,
+        "llcccc",
+        breaks,
+    )
+
+
+def table_identity(out: Path, methods: list[str] | None = None) -> str | None:
+    """Identity-violating synthetic rows each method flags (script 09); one
+    block per dataset and generator, headed by the share of violating rows."""
+    raw = read(out / "identity_verification_raw.csv")
+    if raw is None:
+        return None
+    if methods is not None:
+        raw = raw[raw["method"].isin(methods)]
+    metrics = [
+        "violation_rate",
+        "recall_violating",
+        "flag_rate_satisfying",
+        "precision",
+        "roc_auc",
+    ]
+    s = seed_summary(raw, ["dataset", "generator", "method"], metrics, decimals=6)
+    s = ordered(
+        ordered(ordered(s, "method", METHODS), "generator", GENERATORS),
+        "dataset",
+        DATASETS,
+    )
+    header = [
+        "Method",
+        "Recall",
+        stack("Flags", "(satisfying)"),
+        "Precision",
+        "ROC-AUC",
+    ]
+    rows, breaks = [], []
+    for (dataset, generator), g in s.groupby(["dataset", "generator"], sort=False):
+        breaks.append(len(rows))
+        title = f"{label(DATASETS, dataset)}, {label(GENERATORS, generator)}"
+        rows.append(
+            group_header(
+                f"\\emph{{{title}}}: violating rows {cell(g.iloc[0], 'violation_rate')}",
+                len(header),
+            )
+        )
+        rows += [
+            [label(METHODS, r["method"]), *(cell(r, m) for m in metrics[1:])]
+            for _, r in g.iterrows()
+        ]
+    return tabular(header, rows, "lcccc", breaks)
+
+
+def table_identity_layers(out: Path) -> str | None:
+    """Which HIF layer catches the identity-violating rows (script 09): the
+    share of caught violating rows attributed to each layer.  Script 09 stores
+    counts and omits a layer that caught nothing, so a missing count is 0."""
+    raw = read(out / "identity_verification_raw.csv")
+    if raw is None:
+        return None
+    hif = raw[raw["method"] == "HIF"].copy()
+    counts = [f"hif_caught_{k}" for k in ("lse", "nic", "rules")]
+    for c in counts:
+        hif[c] = hif[c].fillna(0) if c in hif else 0.0
+    total = hif[counts].sum(axis=1)
+    metrics = []
+    for c in counts:
+        hif[c + "_share"] = (hif[c] / total).where(total > 0)
+        metrics.append(c + "_share")
+    s = seed_summary(hif, ["dataset", "generator"], metrics, decimals=6)
+    s = ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+
+    def row(r, first):
+        return [
+            label(DATASETS, r["dataset"]) if first else "",
+            label(GENERATORS, r["generator"]),
+            *(cell(r, m) for m in metrics),
+        ]
+
+    rows, breaks = grouped_rows(s, "dataset", row)
+    return tabular(
+        ["Dataset", "Generator", "LSE", "NIC", "Rules"], rows, "llccc", breaks
+    )
+
+
+def _detection(out: Path, dataset: str) -> pd.DataFrame | None:
+    return read(out / f"detection_{dataset}_raw.csv")
+
+
+def pct(level: float) -> str:
+    return f"{round(level * 100)}\\%"
+
+
+def _method_grid(
+    s: pd.DataFrame,
+    columns: list[tuple[str, dict, str]],
+    extra_row: Callable[[pd.DataFrame], list[str]] | None = None,
+    spans: list[tuple[str, int]] | None = None,
+) -> str:
+    """Rows grouped by error type, one per method; each column is
+    ``(header, {key: value, ...}, metric)`` selecting one summary row."""
+    rows, breaks = [], []
+    for c in [c for c in CORRUPTIONS if c in set(s["corruption"])]:
+        part = s[s["corruption"] == c]
+        breaks.append(len(rows))
+        for i, method in enumerate(m for m in METHODS if m in set(part["method"])):
+            sub = part[part["method"] == method]
+            row = [label(CORRUPTIONS, c) if i == 0 else "", label(METHODS, method)]
+            for _, where, metric in columns:
+                hit = sub
+                for key, value in where.items():
+                    hit = hit[hit[key] == value]
+                row.append(cell(hit.iloc[0], metric) if len(hit) else "--")
+            rows.append(row)
+        if extra_row is not None:
+            rows.append(extra_row(part))
+    header = ["Error type", "Method", *(h for h, _, _ in columns)]
+    spans = [("", 1), ("", 1), *spans] if spans else None
+    return tabular(header, rows, "ll" + "c" * len(columns), breaks, spans)
+
+
+def table_detection(out: Path, dataset: str) -> str | None:
+    """ROC-AUC and recall at the cut-off per error type, method and corruption
+    level (script 05), genuine cohort.  Each method's measured false-rejection
+    rate is in ``genuine_flags``."""
+    raw = _detection(out, dataset)
+    if raw is None:
+        return None
+    raw = raw[(raw["cohort"] == "real") & (raw["kind"] == "error")]
+    s = seed_summary(
+        raw, ["corruption", "level", "method"], ["roc_auc", "recall"], decimals=6
+    )
+    levels = sorted(s["level"].unique())
+    metrics = (("roc_auc", "ROC-AUC"), ("recall", "Recall at the cut-off"))
+    columns = [
+        (pct(lv), {"level": lv}, metric) for metric, _ in metrics for lv in levels
+    ]
+    return _method_grid(s, columns, spans=[(name, len(levels)) for _, name in metrics])
+
+
+def table_detection_levels(out: Path, dataset: str, metric: str = "f1") -> str | None:
+    """One metric per error type, method, cohort and level (script 05)."""
+    raw = _detection(out, dataset)
+    if raw is None:
+        return None
+    raw = raw[raw["kind"] == "error"]
+    s = seed_summary(
+        raw, ["cohort", "corruption", "level", "method"], [metric], decimals=6
+    )
+    levels = sorted(s["level"].unique())
+    cohorts = [
+        (c, n)
+        for c, n in (("real", "Genuine"), ("synthetic", "Synthetic"))
+        if c in set(s["cohort"])
+    ]
+    columns = [
+        (pct(lv), {"cohort": cohort, "level": lv}, metric)
+        for cohort, _ in cohorts
+        for lv in levels
+    ]
+    return _method_grid(
+        s, columns, spans=[(f"{name} cohort", len(levels)) for _, name in cohorts]
+    )
+
+
+def table_controls(out: Path, dataset: str) -> str | None:
+    """Negative controls: flag rate of valid but unusual rows (script 05)."""
+    raw = _detection(out, dataset)
+    if raw is None:
+        return None
+    raw = raw[raw["kind"] == "control"]
+    s = seed_summary(
+        raw,
+        ["corruption", "level", "method"],
+        ["flag_rate_marked", "flag_rate_unmarked"],
+        decimals=6,
+    )
+    s = ordered(ordered(s, "method", METHODS), "corruption", CORRUPTIONS)
+    s["group"] = s["corruption"] + s["level"].astype(str)
+
+    def row(r, first):
+        return [
+            f"{label(CORRUPTIONS, r['corruption'])} ({pct(r['level'])})"
+            if first
+            else "",
+            label(METHODS, r["method"]),
+            cell(r, "flag_rate_marked"),
+            cell(r, "flag_rate_unmarked"),
+        ]
+
+    rows, breaks = grouped_rows(s, "group", row)
+    header = [
+        "Control",
+        "Method",
+        stack("Flag rate", "(control rows)"),
+        stack("Flag rate", "(other rows)"),
+    ]
+    return tabular(header, rows, "llcc", breaks)
+
+
+def table_attribution(out: Path, dataset: str) -> str | None:
+    """Share of flagged corrupted rows blamed on a changed column (script 05),
+    genuine cohort, with the rate of a column drawn at random."""
+    raw = _detection(out, dataset)
+    if raw is None:
+        return None
+    raw = raw[
+        (raw["cohort"] == "real")
+        & (raw["kind"] == "error")
+        & raw["attribution_accuracy"].notna()
+    ]
+    if raw.empty:
+        return None
+    s = seed_summary(
+        raw,
+        ["corruption", "level", "method"],
+        ["attribution_accuracy", "attribution_random"],
+        decimals=6,
+    )
+    levels = sorted(s["level"].unique())
+    columns = [(pct(lv), {"level": lv}, "attribution_accuracy") for lv in levels]
+
+    def random_row(part):
+        return ["", "Random column"] + [
+            fmt(part.loc[part["level"] == lv, "attribution_random_mean"].mean())
+            for lv in levels
+        ]
+
+    return _method_grid(s, columns, random_row)
+
+
+def table_genuine_flags(out: Path, datasets: list[str]) -> str | None:
+    """Measured false-rejection rate per method on untouched genuine rows, and
+    the share of HIF's flags raised by each layer (script 05)."""
+    parts = []
+    for d in datasets:
+        frr = read(out / f"detection_{d}_genuine_frr.csv")
+        if frr is not None:
+            parts.append(frr.assign(dataset=d))
+    if not parts:
+        return None
+    frr = pd.concat(parts, ignore_index=True)
+    present = [d for d in datasets if d in set(frr["dataset"])]
+    hif = frr[frr["method"] == "HIF"].copy()
+    total = hif[["hif_flags_lse", "hif_flags_nic", "hif_flags_rules"]].sum(axis=1)
+    for layer in ("lse", "nic", "rules"):
+        hif[f"share_{layer}"] = (hif[f"hif_flags_{layer}"] / total).where(total > 0)
+    s = seed_summary(frr, ["dataset", "method"], ["frr"], decimals=6)
+    layers = seed_summary(
+        hif, ["dataset"], ["share_lse", "share_nic", "share_rules"], decimals=6
+    ).set_index("dataset")
+    rows = []
+    for m in [m for m in METHODS if m in set(s["method"])]:
+        row = [label(METHODS, m)]
+        for d in present:
+            f = s[(s["dataset"] == d) & (s["method"] == m)]
+            row.append(cell(f.iloc[0], "frr") if len(f) else "--")
+        rows.append(row)
+    breaks = [len(rows)]
+    for layer, name in (("lse", "LSE"), ("nic", "NIC"), ("rules", "Rules")):
+        rows.append(
+            [f"HIF flags from {name}"]
+            + [
+                cell(layers.loc[d], f"share_{layer}") if d in layers.index else "--"
+                for d in present
+            ]
+        )
+    header = ["", *(label(DATASETS, d) for d in present)]
+    return tabular(header, rows, "l" + "c" * len(present), breaks)
+
+
+def table_ablation_detection(
+    out: Path, dataset: str = "census_acs", metric: str = "roc_auc"
+) -> str | None:
+    """Layer and aggregator ablation for detection at ``TOP_LEVEL`` (script 06):
+    the measured false-rejection rate and ``metric`` per error type."""
+    raw = read(out / f"ablation_detection_{dataset}_raw.csv")
+    if raw is None:
+        return None
+    per_fit = raw.drop_duplicates(["seed", "variant"])
+    frr = seed_summary(per_fit, ["variant"], ["genuine_frr"], decimals=6).set_index(
+        "variant"
+    )
+    top = raw[raw["level"] == TOP_LEVEL]
+    s = seed_summary(top, ["variant", "corruption"], [metric], decimals=6)
+    corruptions = [c for c in CORRUPTIONS if c in set(s["corruption"])]
+    rows, breaks = [], []
+    for v in [v for v in VARIANTS if v in set(s["variant"])]:
+        if v == "Full (arithmetic)":
+            breaks.append(len(rows))
+        sub = s[s["variant"] == v].set_index("corruption")
+        row = [v, cell(frr.loc[v], "genuine_frr") if v in frr.index else "--"]
+        row += [
+            cell(sub.loc[c], metric) if c in sub.index else "--" for c in corruptions
+        ]
+        rows.append(row)
+    header = [
+        "Variant",
+        "FRR",
+        *(stack(*label(CORRUPTIONS, c).split(" ", 1)) for c in corruptions),
+    ]
+    return tabular(header, rows, "l" + "c" * (len(header) - 1), breaks)
+
+
+def table_ablation_utility(out: Path, dataset: str, generator: str) -> str | None:
+    """Layer and aggregator ablation for downstream utility (script 06)."""
+    raw = read(out / f"ablation_utility_{dataset}_{generator}_raw.csv")
+    if raw is None:
+        return None
+    s = seed_summary(
+        raw, ["variant"], ["retention", "test_frr", "f1_hif", "f1_random"], decimals=6
+    )
+    d = paired(raw, ["variant"], "f1_hif", "f1_random", "d_random").set_index("variant")
+    s = ordered(s, "variant", VARIANTS)
+    rows, breaks = [], []
+    for _, r in s.iterrows():
+        if r["variant"] == "Full (arithmetic)":
+            breaks.append(len(rows))
+        rows.append(
+            [
+                r["variant"],
+                cell(r, "retention", digits=1, scale=100),
+                cell(r, "test_frr"),
+                cell(r, "f1_hif"),
+                cell(r, "f1_random"),
+                delta_cell(d.loc[r["variant"]], "d_random"),
+            ]
+        )
+    full = raw.drop_duplicates("seed")
+    rows.append(
+        [
+            "Unfiltered",
+            "100.0",
+            "--",
+            fmt(full["f1_full"].mean(), full["f1_full"].sem()),
+            "--",
+            "--",
+        ]
+    )
+    rows.append(
+        [
+            "Trained on real",
+            "--",
+            "--",
+            fmt(full["f1_real"].mean(), full["f1_real"].sem()),
+            "--",
+            "--",
+        ]
+    )
+    breaks.append(len(rows) - 2)
+    header = [
+        "Variant",
+        r"Retention (\%)",
+        "FRR (test)",
+        "F1 filtered",
+        "F1 random",
+        r"$\Delta$ vs random",
+    ]
+    return tabular(header, rows, "lccccc", breaks)
+
+
+def table_leakage_free(out: Path, configs: list[tuple[str, str, str]]) -> str | None:
+    """Leakage-free utility (script 19): HIF and rule filters against the
+    unfiltered cohort, a random filter of the same size and real training."""
+    header = [
+        "Training data",
+        stack("Retention", r"(\%)"),
+        "F1",
+        stack(r"$\Delta$F1 vs", "unfiltered"),
+        stack(r"$\Delta$F1 vs", "random"),
+    ]
+    rows, breaks = [], []
+    for dataset, target, generator in configs:
+        raw = read(
+            out
+            / "leakage_free"
+            / f"leakage_free_{dataset}_{generator}_{target}_raw.csv"
+        )
+        if raw is None:
+            continue
+        one = raw.assign(_g=0)
+        base = seed_summary(one, ["_g"], ["f1_real", "f1_full"], decimals=6).iloc[0]
+        breaks.append(len(rows))
+        rows.append(
+            group_header(f"\\emph{{{label(GENERATORS, generator)}}}", len(header))
+        )
+        rows.append(["Real (reference)", "--", cell(base, "f1_real"), "--", "--"])
+        rows.append(
+            ["Synthetic, unfiltered", "100.0", cell(base, "f1_full"), "--", "--"]
+        )
+        for name, f1, rand, ret in (
+            ("Synthetic, HIF", "f1_hif", "f1_random_hif", "retention_hif_pct"),
+            (
+                "Synthetic, mined rules",
+                "f1_rules",
+                "f1_random_rules",
+                "retention_rules_pct",
+            ),
+        ):
+            s = seed_summary(one, ["_g"], [ret, f1], decimals=6).iloc[0]
+            vs_full = paired(one, ["_g"], f1, "f1_full", "d").iloc[0]
+            vs_random = paired(one, ["_g"], f1, rand, "d").iloc[0]
+            rows.append(
+                [
+                    name,
+                    cell(s, ret, digits=1),
+                    cell(s, f1),
+                    delta_cell(vs_full, "d"),
+                    delta_cell(vs_random, "d"),
+                ]
+            )
+    if not rows:
+        return None
+    return tabular(header, rows, "lcccc", breaks)
+
+
+def table_label_noise(out: Path) -> str | None:
+    """HIF against a label-noise filter (script 22)."""
+    raw = read(out / "leakage_free" / "leakage_free_label_noise_raw.csv")
+    if raw is None:
+        return None
+    header = [
+        "Training data",
+        stack("Retention", r"(\%)"),
+        "F1",
+        stack(r"$\Delta$F1 vs", "unfiltered"),
+        stack(r"$\Delta$F1 vs", "HIF"),
+    ]
+    rows, breaks = [], []
+    for (dataset, generator), g in raw.groupby(["dataset", "generator"], sort=False):
+        g = g.assign(_g=0)
+        breaks.append(len(rows))
+        rows.append(
+            group_header(
+                f"\\emph{{{label(DATASETS, dataset)}, {label(GENERATORS, generator)}}}",
+                len(header),
+            )
+        )
+        base = seed_summary(g, ["_g"], ["f1_full"], decimals=6).iloc[0]
+        rows.append(["Unfiltered", "100.0", cell(base, "f1_full"), "--", "--"])
+        for name, f1, ret in (
+            ("HIF", "f1_hif", "retention_hif_pct"),
+            ("Label-noise filter", "f1_label_model", "retention_label_model_pct"),
+        ):
+            s = seed_summary(g, ["_g"], [ret, f1], decimals=6).iloc[0]
+            d = paired(g, ["_g"], f1, "f1_full", "d").iloc[0]
+            vs_hif = "--"
+            if f1 != "f1_hif":
+                both = g.dropna(subset=["f1_hif", f1])
+                vs_hif = delta_cell(
+                    paired(both, ["_g"], f1, "f1_hif", "d").iloc[0], "d"
+                )
+            rows.append(
+                [name, cell(s, ret, digits=1), cell(s, f1), delta_cell(d, "d"), vs_hif]
+            )
+    return tabular(header, rows, "lcccc", breaks)
+
+
+def table_target_sweep(out: Path) -> str | None:
+    """Utility change per target column (script 20)."""
+    raw = read(out / "leakage_free" / "leakage_free_target_sweep_raw.csv")
+    if raw is None:
+        return None
+    d = paired(
+        raw,
+        ["dataset", "generator", "target", "target_is_hub"],
+        "f1_hif",
+        "f1_full",
+        "d",
+    )
+    ret = seed_summary(
+        raw, ["dataset", "generator", "target"], ["retention_pct"], decimals=6
+    )
+    s = d.merge(ret, on=["dataset", "generator", "target"])
+    s = ordered(s, "generator", GENERATORS)
+
+    def row(r, first):
+        return [
+            label(GENERATORS, r["generator"]) if first else "",
+            r["target"].replace("_", r"\_"),
+            "yes" if bool(r["target_is_hub"]) else "no",
+            cell(r, "retention_pct", digits=1),
+            delta_cell(r, "d"),
+        ]
+
+    rows, breaks = grouped_rows(s, "generator", row)
+    return tabular(
+        ["Generator", "Target", "Hub", r"Retention (\%)", r"$\Delta$F1 vs unfiltered"],
+        rows,
+        "llccc",
+        breaks,
+    )
+
+
+def table_withholding(out: Path) -> str | None:
+    """Target-withholding control (script 21)."""
+    raw = read(out / "leakage_free" / "leakage_free_target_withholding_raw.csv")
+    if raw is None:
+        return None
+    arms = {
+        "A_published": "Default",
+        "B_no_hub": "Target not a hub",
+        "C_blind": "Target removed",
+    }
+    d = paired(
+        raw, ["dataset", "generator", "target", "arm"], "f1_filtered", "f1_full", "d"
+    )
+    ret = seed_summary(
+        raw, ["dataset", "generator", "target", "arm"], ["retention_pct"], decimals=6
+    )
+    s = ordered(
+        ordered(
+            d.merge(ret, on=["dataset", "generator", "target", "arm"]), "arm", arms
+        ),
+        "generator",
+        GENERATORS,
+    )
+
+    def row(r, first):
+        return [
+            label(GENERATORS, r["generator"]) if first else "",
+            arms.get(r["arm"], r["arm"]),
+            cell(r, "retention_pct", digits=1),
+            delta_cell(r, "d"),
+        ]
+
+    rows, breaks = grouped_rows(s, "generator", row)
+    return tabular(
+        ["Generator", "Arm", r"Retention (\%)", r"$\Delta$F1 vs unfiltered"],
+        rows,
+        "llcc",
+        breaks,
+    )
+
+
+def table_threshold(out: Path) -> str | None:
+    """Utility across HIF's target false-rejection rate (script 10)."""
+    raw = read(out / "threshold_utility_sensitivity_raw.csv")
+    if raw is None:
+        return None
+    s = seed_summary(raw, ["target_frr"], ["retention", "filtered_f1"], decimals=6)
+    d = paired(raw, ["target_frr"], "filtered_f1", "full_f1", "d").set_index(
+        "target_frr"
+    )
+    rows = [
+        [
+            f"{r['target_frr']:.2f}",
+            cell(r, "retention", digits=1, scale=100),
+            cell(r, "filtered_f1"),
+            delta_cell(d.loc[r["target_frr"]], "d"),
+        ]
+        for _, r in s.iterrows()
+    ]
+    return tabular(
+        [
+            r"Target FRR $\alpha$",
+            r"Retention (\%)",
+            "F1 filtered",
+            r"$\Delta$F1 vs unfiltered",
+        ],
+        rows,
+        "cccc",
+    )
+
+
+def table_drift(out: Path) -> str | None:
+    """Representation drift and group false-rejection gaps (script 18)."""
+    s = read(out / "representation_drift_summary.csv")
+    if s is None:
+        return None
+    s = ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+    s["group"] = s["dataset"] + "/" + s["attribute"]
+    s = s.sort_values(["dataset", "attribute"], kind="stable")
+    shown = set()
+
+    def row(r, first):
+        # the genuine rows and their HIF fit do not depend on the generator,
+        # so the false-rejection gap is shown once per attribute
+        new_dataset = r["dataset"] not in shown
+        shown.add(r["dataset"])
+        return [
+            label(DATASETS, r["dataset"]) if first and new_dataset else "",
+            r["attribute"] if first else "",
+            label(GENERATORS, r["generator"]),
+            cell(r, "retention", digits=1, scale=100),
+            cell(r, "max_abs_shift_pp", digits=1),
+            cell(r, "max_random_shift_pp", digits=1),
+            cell(r, "frr_gap_genuine") if first else "",
+        ]
+
+    rows, breaks = grouped_rows(s, "group", row)
+    header = [
+        "Dataset",
+        "Attribute",
+        "Generator",
+        stack("Retention", r"(\%)"),
+        stack("Largest", "shift (pp)"),
+        stack("Random", "filter (pp)"),
+        stack("FRR gap", "(genuine)"),
+    ]
+    return tabular(header, rows, "lllcccc", breaks)
+
+
+def table_dimensionality(out: Path, metric: str, dataset: str = "credit") -> str | None:
+    """The measured false-rejection rate (``genuine_frr``) or the ROC-AUC at
+    ``TOP_LEVEL`` averaged over error types (``roc_auc``) per width and
+    aggregator (script 25)."""
+    raw = read(out / f"aggregator_dimensionality_{dataset}_raw.csv")
+    if raw is None:
+        return None
+    raw = raw.assign(
+        agg=raw["variant"]
+        .str.extract(r"\((\w+)\)", expand=False)
+        .fillna(raw["variant"])
+    )
+    aggs = [a for a in AGGREGATORS if a in set(raw["agg"])]
+    if metric == "genuine_frr":
+        per_seed = raw.drop_duplicates(["seed", "width", "agg"])
+    else:
+        top = raw[raw["level"] == TOP_LEVEL]
+        per_seed = top.groupby(["seed", "width", "agg"], as_index=False)[
+            metric
+        ].mean()  # mean over error types
+    s = seed_summary(per_seed, ["width", "agg"], [metric], decimals=6)
+    rows = []
+    for w in sorted(s["width"].unique()):
+        sub = s[s["width"] == w].set_index("agg")
+        rows.append(
+            [str(int(w))]
+            + [cell(sub.loc[a], metric) if a in sub.index else "--" for a in aggs]
+        )
+    return tabular(["Columns", *aggs], rows, "c" + "c" * len(aggs))
+
+
+RULE_ERRORS = ["marginal_resampling", "conditional_swap", "imputation_artifact"]
+PENALTIES = {"veto": "veto", "surprise": r"$-\log(1-c)$"}
+
+
+def _rule_summary(out: Path) -> pd.DataFrame | None:
+    raw = read(out / "rule_calibration_raw.csv")
+    if raw is None:
+        return None
+    metrics = ["n_rules", "any_rule_violated_rate", "rule_layer_rate", "hif_frr"]
+    metrics += [f"{c}_{m}" for c in RULE_ERRORS for m in ("recall", "roc_auc")]
+    s = seed_summary(raw, ["dataset", "penalty"], metrics, decimals=6)
+    return ordered(ordered(s, "penalty", PENALTIES), "dataset", DATASETS)
+
+
+def table_rules(out: Path) -> str | None:
+    """Rule calibration on genuine rows: how often any mined rule is broken,
+    how often the rule layer and HIF flag, per penalty (script 23)."""
+    s = _rule_summary(out)
+    if s is None:
+        return None
+
+    def row(r, first):
+        return [
+            label(DATASETS, r["dataset"]) if first else "",
+            PENALTIES.get(r["penalty"], r["penalty"]),
+            cell(r, "n_rules", digits=1),
+            cell(r, "any_rule_violated_rate"),
+            cell(r, "rule_layer_rate"),
+            cell(r, "hif_frr"),
+        ]
+
+    rows, breaks = grouped_rows(s, "dataset", row)
+    header = [
+        "Dataset",
+        "Penalty",
+        "Rules",
+        stack("Any rule", "broken"),
+        stack("Rule layer", "flags"),
+        "HIF FRR",
+    ]
+    return tabular(header, rows, "llcccc", breaks)
+
+
+def table_rule_detection(out: Path) -> str | None:
+    """Detection with the veto and the surprise penalty (script 23)."""
+    s = _rule_summary(out)
+    if s is None:
+        return None
+    rows, breaks = [], []
+    for d in [d for d in DATASETS if d in set(s["dataset"])] + [
+        d for d in s["dataset"].unique() if d not in DATASETS
+    ]:
+        sub = s[s["dataset"] == d].set_index("penalty")
+        breaks.append(len(rows))
+        for i, c in enumerate(RULE_ERRORS):
+            row = [label(DATASETS, d) if i == 0 else "", label(CORRUPTIONS, c)]
+            for m in ("recall", "roc_auc"):
+                row += [
+                    cell(sub.loc[p], f"{c}_{m}") if p in sub.index else "--"
+                    for p in PENALTIES
+                ]
+            rows.append(row)
+    header = ["Dataset", "Error type"]
+    header += [PENALTIES[p] for _ in ("recall", "roc_auc") for p in PENALTIES]
+    spans = [("", 1), ("", 1), ("Recall", len(PENALTIES)), ("ROC-AUC", len(PENALTIES))]
+    return tabular(header, rows, "llcccc", breaks, spans)
+
+
+def table_rule_check(out: Path) -> str | None:
+    """Pooled rule calibration on fresh genuine rows (23)."""
+    s = read(out / "rule_calibration_check.csv")
+    if s is None:
+        return None
+    s = ordered(s, "dataset", DATASETS)
+    rows = [
+        [
+            label(DATASETS, r["dataset"]),
+            str(int(r["rules"])),
+            str(int(r["fresh_matches"])),
+            str(int(r["observed_violations"])),
+            f"{r['expected_by_holdout_confidence']:.1f}",
+            f"{r['expected_by_mining_confidence']:.1f}",
+        ]
+        for _, r in s.iterrows()
+    ]
+    header = [
+        "Dataset",
+        "Rules",
+        "Matches",
+        "Violations",
+        stack("Expected", "(held-out $c$)"),
+        stack("Expected", "(mining $c$)"),
+    ]
+    return tabular(header, rows, "lccccc")
+
+
+def table_hyperparameters(out: Path, dataset: str) -> str | None:
+    """HIF's sensitivity to its hyperparameters (script 07)."""
+    raw = read(out / f"hyperparameter_sensitivity_{dataset}_raw.csv")
+    if raw is None:
+        return None
+    names = {
+        "hif_hubs": "Hubs $K$",
+        "confidence_percentile": "Floor percentile",
+        "target_frr": r"Target FRR $\alpha$",
+    }
+    s = seed_summary(
+        raw,
+        ["sweep", "value"],
+        ["recall", "false_rejection_rate", "hif_score"],
+        decimals=6,
+    )
+
+    def row(r, first):
+        v = r["value"]
+        return [
+            names.get(r["sweep"], r["sweep"]) if first else "",
+            f"{v:g}",
+            cell(r, "recall"),
+            cell(r, "false_rejection_rate"),
+            cell(r, "hif_score"),
+        ]
+
+    rows, breaks = grouped_rows(s, "sweep", row)
+    return tabular(
+        ["Parameter", "Value", "Recall", "FRR", "Pass rate"], rows, "lcccc", breaks
+    )
+
+
+def table_convergence(out: Path) -> str | None:
+    """Generator convergence and copying checks (script 24)."""
+    raw = read(out / "generator_convergence.csv")
+    if raw is None:
+        return None
+    metrics = [
+        "loss_tail_change",
+        "share_at_min_or_max",
+        "real_share",
+        "exact_copy_rate",
+        "closer_than_real",
+        "alpha_precision",
+        "beta_recall",
+    ]
+    s = seed_summary(raw, ["dataset", "generator"], metrics, decimals=6)
+    s = ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+
+    def row(r, first):
+        return [
+            label(DATASETS, r["dataset"]) if first else "",
+            label(GENERATORS, r["generator"]),
+            *(cell(r, m) for m in metrics),
+        ]
+
+    rows, breaks = grouped_rows(s, "dataset", row)
+    header = [
+        "Dataset",
+        "Generator",
+        stack("Loss tail", "change"),
+        stack("At range", "limit"),
+        stack("Real", "share"),
+        stack("Exact", "copies"),
+        stack("Closer", "than real"),
+        r"$\alpha$-prec.",
+        r"$\beta$-rec.",
+    ]
+    return tabular(header, rows, "ll" + "c" * len(metrics), breaks)
+
+
+def table_stock_sdv(out: Path) -> str | None:
+    """Stock SDV Gaussian copula on the identity datasets (script 17); one
+    column per dataset."""
+    raw = read(out / "stock_sdv_audit_raw.csv")
+    if raw is None:
+        return None
+    metrics = {
+        "ks_complement": "KS complement",
+        "base_violation_rate": "Rows violating an identity",
+        "flag_rate": "Rows flagged by HIF",
+        "confirmation_rate_flagged": "Violating, among flagged",
+        "confirmation_rate_unflagged": "Violating, among unflagged",
+        "spearman_score_severity": "Spearman (score, violation size)",
+    }
+    s = ordered(
+        seed_summary(raw, ["dataset"], list(metrics), decimals=6), "dataset", DATASETS
+    )
+    rows = [
+        [name, *(cell(r, m) for _, r in s.iterrows())] for m, name in metrics.items()
+    ]
+    return tabular(
+        ["", *(label(DATASETS, d) for d in s["dataset"])], rows, "l" + "c" * len(s)
+    )
+
+
+def table_scalability(out: Path) -> str | None:
+    s = read(out / "scalability_benchmark.csv")
+    if s is None:
+        return None
+    rows = [
+        [
+            f"{int(r['audit_records']):,}",
+            f"{r['fit_seconds']:.1f}",
+            fmt(r["score_seconds_mean"], r["score_seconds_sd"], 1),
+            f"{r['seconds_per_10k']:.2f}",
+        ]
+        for _, r in s.iterrows()
+    ]
+    return tabular(
+        ["Audited rows", "Fit (s)", "Score (s, mean $\\pm$ SD)", "s per 10k rows"],
+        rows,
+        "rccc",
+    )
+
+
+def table_multiple_comparisons(out: Path) -> str | None:
+    s = read(out / "multiple_comparisons.csv")
+    if s is None:
+        return None
+    s = s[s["n"] >= 3]
+    s = ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+
+    def row(r, first):
+        return [
+            label(DATASETS, r["dataset"]) if first else "",
+            label(GENERATORS, r["generator"]),
+            fmt_delta(r["delta"], r["ci_low"], r["ci_high"]),
+            f"{r['p_ttest']:.4f}",
+            f"{r['p_wilcoxon']:.4f}" if np.isfinite(r["p_wilcoxon"]) else "--",
+            "yes" if r["sig_bonf"] else "no",
+        ]
+
+    rows, breaks = grouped_rows(s, "dataset", row)
+    return tabular(
+        [
+            "Dataset",
+            "Generator",
+            r"$\Delta$F1 (HIF $-$ unfiltered)",
+            "$p$ ($t$)",
+            "$p$ (Wilcoxon)",
+            "Bonferroni",
+        ],
+        rows,
+        "llcccc",
+        breaks,
+    )
+
+
+# --------------------------------------------------------------------------
+
+
+LEAKAGE_FREE = [("census_acs", "household_income", g) for g in ("ctgan", "vine")]
+
+# output name -> table; each returns None when its inputs are missing
+TABLES: dict[str, Callable[[Path], str | None]] = {
+    "architecture": table_architecture,
+    "architecture_layers": table_layers,
+    "identity_hif": lambda o: table_identity(o, ["HIF", "Long et al. rules"]),
+    "identity_all": table_identity,
+    "identity_layers": table_identity_layers,
+    "detection_census_acs": lambda o: table_detection(o, "census_acs"),
+    "detection_online_purchases": lambda o: table_detection(o, "online_purchases"),
+    "detection_census_acs_f1": lambda o: table_detection_levels(o, "census_acs", "f1"),
+    "detection_census_acs_prauc": lambda o: table_detection_levels(
+        o, "census_acs", "pr_auc"
+    ),
+    "detection_online_purchases_f1": lambda o: table_detection_levels(
+        o, "online_purchases", "f1"
+    ),
+    "controls_census_acs": lambda o: table_controls(o, "census_acs"),
+    "attribution_census_acs": lambda o: table_attribution(o, "census_acs"),
+    "attribution_online_purchases": lambda o: table_attribution(o, "online_purchases"),
+    "genuine_flags": lambda o: table_genuine_flags(
+        o, ["census_acs", "online_purchases"]
+    ),
+    "ablation_detection": table_ablation_detection,
+    "ablation_detection_recall": lambda o: table_ablation_detection(o, metric="recall"),
+    "ablation_utility_ctgan": lambda o: table_ablation_utility(
+        o, "census_acs", "ctgan"
+    ),
+    "ablation_utility_gaussian_copula": lambda o: table_ablation_utility(
+        o, "census_acs", "gaussian_copula"
+    ),
+    "leakage_free": lambda o: table_leakage_free(o, LEAKAGE_FREE),
+    "label_noise": table_label_noise,
+    "target_sweep": table_target_sweep,
+    "target_withholding": table_withholding,
+    "threshold_utility": table_threshold,
+    "drift": table_drift,
+    "dimensionality_frr": lambda o: table_dimensionality(o, "genuine_frr"),
+    "dimensionality_auc": lambda o: table_dimensionality(o, "roc_auc"),
+    "rule_calibration": table_rules,
+    "rule_detection": table_rule_detection,
+    "rule_check": table_rule_check,
+    "hyperparameters_census_acs": lambda o: table_hyperparameters(o, "census_acs"),
+    "hyperparameters_adult": lambda o: table_hyperparameters(o, "adult"),
+    "convergence": table_convergence,
+    "stock_sdv": table_stock_sdv,
+    "scalability": table_scalability,
+    "multiple_comparisons": table_multiple_comparisons,
+}
+
+
+def all_tables(out: Path) -> dict[str, str | None]:
+    """Every table, by output name (None: inputs missing)."""
+    return {name: make(out) for name, make in TABLES.items()}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    parser.add_argument("--outputs", default="outputs")
+    parser.add_argument("--dest", required=True)
+    args = parser.parse_args()
+
+    out, dest = Path(args.outputs), Path(args.dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    written, skipped, failed = [], [], []
+    for name, make in TABLES.items():
+        try:  # one malformed input must not stop the other tables
+            tex = make(out)
+        except Exception as error:  # noqa: BLE001 - reported below, exit status 1
+            failed.append(f"{name} ({type(error).__name__}: {error})")
+            continue
+        if tex is None:
+            skipped.append(name)
+            continue
+        (dest / f"{name}.tex").write_text(tex)
+        written.append(name)
+    print(f"wrote {len(written)} tables to {dest}")
+    if skipped:
+        print("skipped (inputs missing):", ", ".join(skipped))
+    for line in failed:
+        print("FAILED:", line, file=sys.stderr)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

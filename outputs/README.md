@@ -33,5 +33,9 @@ standard error and 95% t-interval (`_mean`, `_sem`, `_ci_low`, `_ci_high`;
 `seed_summary` in `scripts/_exp_utils.py`).  Paired differences (10, 15,
 19-22) have their own 95% t-intervals.
 
+The paper's tables are generated from these files:
+`python scripts/make_tables.py --outputs outputs --dest <dir>` writes one
+`tabular` per table to `<dir>/<name>.tex`, computed from the per-seed files.
+
 Scripts that checkpoint (03, 19-22, 24, 25) resume from the files they find here, so
 a file from another protocol must not be left in place.
