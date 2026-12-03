@@ -349,7 +349,9 @@ class HIFAuditor:
                 attr_layer[sel] = k
                 attr_col[sel] = raw[k]["column"][sel]
 
-        rule_layer = raw.get("rules")
+        # A layer the ablation mode leaves out is not reported (its rules
+        # are mined during fitting but play no part in the audit).
+        rule_layer = raw.get("rules") if "rules" in layers else None
         violated = (
             rule_layer["violated"]
             if rule_layer is not None
@@ -382,20 +384,26 @@ class HIFAuditor:
             "calibration_in_sample": self.calibration_in_sample,
             "n_calibration": self.n_calibration,
             **{
-                _RATE_KEYS[k]: round(float((pv[k] < cfg.target_frr).mean()), 4)
-                if k in pv and n
-                else 0.0
+                _RATE_KEYS[k]: (
+                    float("nan")  # left out by the ablation mode
+                    if k not in ABLATION_LAYERS[cfg.ablation_mode]
+                    else round(float((pv[k] < cfg.target_frr).mean()), 4)
+                    if k in pv and n
+                    else 0.0
+                )
                 for k in LAYERS
             },
             "active_layers": layers,
             "num_rule_violations": int(violated.any(axis=1).sum()),
-            "num_rules_mined": len(self.rules),
+            "num_rules_mined": len(self.rules) if "rules" in layers else 0,
             "total_rule_hits": int(violated.sum()),
             "top_violated_rules": top_rules,
             "violation_examples": examples,
             "rules": [
                 {k: v for k, v in r.items() if k != "antecedents"} for r in self.rules
-            ],
+            ]
+            if "rules" in layers
+            else [],
             "hubs": list(self.oracle.hubs),
             "hub_scores": dict(self.oracle.hub_scores),
             "columns_used": self._categorical_cols + self._numeric_cols,

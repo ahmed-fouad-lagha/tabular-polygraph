@@ -145,6 +145,7 @@ class AlphaBeta(Metric):
     def compute(
         self, real: pd.DataFrame, synthetic: pd.DataFrame, columns: list[str]
     ) -> dict:
+        real, synthetic = real[columns], synthetic[columns]
         n_min = min(len(real), len(synthetic), DEFAULT_ALPHA_BETA_MAX_ROWS)
         if n_min < DEFAULT_ALPHA_BETA_MIN_ROWS:
             return {"alpha_precision": None, "beta_recall": None, "authenticity": None}

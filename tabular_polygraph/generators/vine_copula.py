@@ -148,11 +148,20 @@ class VineCopulaGenerator(BaseGenerator):
         "all"          — all parametric + non-parametric
         "tll"          — transformation kernel (most flexible, slowest)
         list           — e.g. ["gaussian", "clayton", "gumbel"]
-    trunc_lvl : int
-        Truncation level for the vine (0 = full vine, 1 = fast approximation)
+    trunc_lvl : int or None
+        Number of vine trees to fit; ``None`` (default) fits the full vine.
+        In pyvinecopulib a level of 0 fits no tree at all, i.e. the
+        independence copula, so it is refused.
     """
 
-    def _init(self, family_set: str = "parametric", trunc_lvl: int = 0, **kwargs):
+    def _init(
+        self, family_set: str = "parametric", trunc_lvl: int | None = None, **kwargs
+    ):
+        if trunc_lvl is not None and trunc_lvl < 1:
+            raise ValueError(
+                "trunc_lvl must be None (full vine) or >= 1; 0 fits the "
+                "independence copula"
+            )
         self._family_set = family_set
         self._trunc_lvl = trunc_lvl
         self._vine: Any = None
@@ -215,11 +224,10 @@ class VineCopulaGenerator(BaseGenerator):
 
         # Fit vine copula
         families = _resolve_family_set(self._family_set)
-        controls = pv.FitControlsVinecop(
-            family_set=families,
-            trunc_lvl=self._trunc_lvl,
-            num_threads=1,
-        )
+        options = {"family_set": families, "num_threads": 1}
+        if self._trunc_lvl is not None:
+            options["trunc_lvl"] = self._trunc_lvl
+        controls = pv.FitControlsVinecop(**options)
         self._vine = pv.Vinecop.from_data(data=U, controls=controls)
         self._fitted = True
         return self

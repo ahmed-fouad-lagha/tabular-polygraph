@@ -138,3 +138,16 @@ def test_scores_stay_in_the_unit_interval_on_badly_mismatched_data():
     ):
         a, b = alpha_beta_scores(real, synthetic)
         assert 0.0 <= a <= 1.0 and 0.0 <= b <= 1.0
+
+
+def test_alpha_beta_uses_only_the_given_columns():
+    """A column outside ``columns`` must not change the scores."""
+    from tabular_polygraph.fidelity.metrics.alpha_beta import AlphaBeta
+
+    rng = np.random.default_rng(0)
+    real = pd.DataFrame({"a": rng.normal(size=300), "b": rng.normal(size=300)})
+    syn = pd.DataFrame({"a": rng.normal(size=300), "b": rng.normal(size=300)})
+    base = AlphaBeta(random_state=0).compute(real, syn, ["a", "b"])
+    real["extra"] = rng.normal(size=300)
+    syn["extra"] = rng.normal(loc=50, size=300)  # far away: would wreck coverage
+    assert AlphaBeta(random_state=0).compute(real, syn, ["a", "b"]) == base

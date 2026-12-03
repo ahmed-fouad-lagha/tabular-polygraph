@@ -34,7 +34,7 @@ def _correlation_ratio(categories: np.ndarray, measurements: np.ndarray) -> floa
     y_mean = df["m"].mean()
     if pd.isna(y_mean):
         return 0.0
-    grouped = df.groupby("c")["m"]
+    grouped = df.groupby("c", observed=True)["m"]  # unused levels are no group
     numerator = sum(len(g) * (g.mean() - y_mean) ** 2 for _, g in grouped)
     denominator = sum((df["m"] - y_mean) ** 2)
     if denominator == 0:

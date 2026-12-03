@@ -29,7 +29,9 @@ more often than genuine rows, so the flag rate is reported, not F1):
 * ``real_shifted``: the row is replaced by a genuine real row, drawn without
   replacement from the upper quartile of one numeric column of ``reference``;
   pass real rows the auditor never saw (a holdout) so these are verified-valid
-  records from a shifted subpopulation.
+  records from a shifted subpopulation.  Because rows are drawn without
+  replacement, at most that quartile's size are replaced, which can be fewer
+  than ``round(level * len(syn))`` when ``reference`` is small.
 """
 
 from __future__ import annotations

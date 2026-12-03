@@ -102,6 +102,12 @@ def test_ablation_modes_select_their_layers(mode):
     }[mode]
     assert set(res["active_layers"]) <= expected
     assert "nic" in res["active_layers"] or mode in ("lse_rules",)
+    keys = {"lse": "lse_violation_rate", "nic": "nic_violation_rate"}
+    keys["rules"] = "rule_violation_rate"
+    for layer, key in keys.items():  # a layer left out reports no rate
+        assert np.isnan(res[key]) == (layer not in expected)
+    if "rules" not in expected:
+        assert res["num_rule_violations"] == 0 and res["rules"] == []
 
 
 def test_rule_penalty_veto_is_binary_and_surprise_is_graded():

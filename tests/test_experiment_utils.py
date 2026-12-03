@@ -200,7 +200,19 @@ def test_leakage_free_runner_never_passes_test_rows_to_fitters(
 def test_generate_reseeds_on_cache_hit(monkeypatch, tmp_path) -> None:
     import _exp_utils
 
+    class Consuming:  # training draws from the global RNG, as CTGAN does
+        def __init__(self, **_):
+            pass
+
+        def fit(self, real):
+            self.real = real
+            np.random.random(1000)
+
+        def generate(self, n, seed=None):
+            return self.real.sample(n, replace=True).reset_index(drop=True)
+
     monkeypatch.setattr(_exp_utils, "SYNTH_CACHE_DIR", tmp_path)
+    monkeypatch.setitem(_exp_utils.GENERATORS, "gaussian", Consuming)
     rng = np.random.default_rng(6)
     real = pd.DataFrame({"a": rng.choice(["x", "y"], 200), "b": rng.normal(size=200)})
     _exp_utils.generate(real, 50, 11, "gaussian")

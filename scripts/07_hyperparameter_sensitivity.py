@@ -7,8 +7,12 @@ this script only characterises how results move around them.  It is not used
 to choose them.
 
 For each seed the real sample is split in half.  HIF is fitted on one half;
-the other half (genuine rows HIF never saw) has the categorical context of 5%
-of its rows re-drawn from the real value pools.  For each setting we report:
+the other half (genuine rows HIF never saw) has every categorical value of 5%
+of its rows re-drawn from the real value pools.  On Census ACS the only
+categorical column is ``state`` (the others are area-level rates), so the
+corruption is deliberately subtle and the run characterises score stability;
+on Adult (eight categorical columns) it is detectable, so recall can move.
+For each setting we report:
 
 * recall: share of the corrupted rows that are flagged;
 * false-rejection rate (FRR): share of the clean held-out rows flagged, which
@@ -20,8 +24,13 @@ Sweeps (one at a time, others at their defaults):
   2. confidence-floor percentile: {1, 3, 5, 10}
   3. target false-rejection rate: {0.01, 0.05, 0.10, 0.20}
 
+Writes ``hyperparameter_sensitivity_<dataset>_raw.csv`` and
+``hyperparameter_sensitivity_<dataset>.csv`` (mean over seeds, standard error,
+95% interval).
+
 Run:
     python scripts/07_hyperparameter_sensitivity.py --dataset census_acs
+    python scripts/07_hyperparameter_sensitivity.py --dataset adult
 """
 
 from __future__ import annotations
@@ -127,8 +136,9 @@ def main() -> None:
     out_dir = Path(args.output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     raw = pd.DataFrame(rows)
-    raw.to_csv(out_dir / "hyperparameter_sensitivity_raw.csv", index=False)
-    out_path = out_dir / "hyperparameter_sensitivity.csv"
+    stem = f"hyperparameter_sensitivity_{args.dataset}"
+    raw.to_csv(out_dir / f"{stem}_raw.csv", index=False)
+    out_path = out_dir / f"{stem}.csv"
     seed_summary(
         raw, ["sweep", "value"], ["recall", "false_rejection_rate", "hif_score"]
     ).to_csv(out_path, index=False)
