@@ -230,3 +230,11 @@ def test_layers_are_fixed_at_calibration_whatever_is_missing_later():
     result = auditor.score(rows)
     assert set(auditor.nic_auditor.column_raw) == set(auditor.nic_auditor.regressors)
     assert "nic" in result["active_layers"]
+
+
+def test_boolean_columns_are_categorical():
+    real = _mixed(400, 0).assign(flag=lambda d: d["group"] == "a")
+    auditor = HIFAuditor(HIFConfig(random_state=0)).fit(real)
+    assert "flag" in auditor._categorical_cols
+    assert "flag" not in auditor._numeric_cols
+    assert len(auditor.score(real)["row_validity"]) == len(real)

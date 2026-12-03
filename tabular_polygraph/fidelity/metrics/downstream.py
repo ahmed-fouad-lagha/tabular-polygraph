@@ -150,7 +150,9 @@ class Downstream(Metric):
         X_test_pre = preprocessor.transform(X_test)
 
         if task == "class":
-            le = LabelEncoder().fit(_label_keys(y_real, target_numeric))
+            # Classes are those of the real training rows only, so the filter
+            # below drops test classes that the real baseline never saw.
+            le = LabelEncoder().fit(_label_keys(y_real_tr, target_numeric))
             y_real_enc = le.transform(_label_keys(y_real_tr, target_numeric))
             test_keys = _label_keys(y_test, target_numeric)
             # Holdout classes never seen in the real training rows cannot be
