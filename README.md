@@ -60,6 +60,9 @@ tabular-polygraph list
 To reproduce the experiments exactly, use the locked environment (`uv sync`, see
 `uv.lock`). The experiment scripts live in `scripts/`; generated cohorts are cached
 in `data/synthetic_cache/` so each generator is trained once per dataset and seed.
+`bash scripts/run_all.sh` runs every experiment of the paper with its arguments
+(`bash scripts/run_all.sh 03 15` runs selected steps); results go to `outputs/`
+(see `outputs/README.md`) and one log per step to `logs/`.
 
 ### Optional generators
 
