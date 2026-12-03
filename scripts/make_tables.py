@@ -16,8 +16,8 @@ intervals that would mislead.
 Cells: ``mean ± SEM`` for a per-seed quantity, ``+d [lo, hi]`` for a paired
 difference with its 95% interval, ``--`` when undefined.
 
-Run:
-    python scripts/make_tables.py --outputs outputs --dest tables
+Run (after the experiments; ``scripts/run_all.sh`` does so as its last step):
+    python scripts/make_tables.py            # outputs/ -> outputs/tables/
 """
 
 from __future__ import annotations
@@ -1247,7 +1247,7 @@ def all_tables(out: Path) -> dict[str, str | None]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     parser.add_argument("--outputs", default="outputs")
-    parser.add_argument("--dest", required=True)
+    parser.add_argument("--dest", default="outputs/tables")
     args = parser.parse_args()
 
     out, dest = Path(args.outputs), Path(args.dest)
