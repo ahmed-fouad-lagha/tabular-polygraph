@@ -192,6 +192,8 @@
   steps.
 
 ### Experiments
+- `scripts/run_all.sh` runs every experiment of the paper, in dependency
+  order and with the arguments the paper uses, logging each step to `logs/`.
 - Downstream utility is evaluated only on datasets with a genuine target
   (Adult, Credit, Census ACS; `UTILITY_TARGETS`).  In Online Purchases and
   Supermarket Sales every learnable target is an arithmetic identity of other
