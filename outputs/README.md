@@ -20,12 +20,13 @@ not tracked.
 | 19-22 leakage-free utility | `leakage_free/` |
 | 23 rule calibration | `rule_calibration_raw.csv`, `_rules.csv`, `_summary.csv`, `_check.csv` |
 | 24 generator convergence check | `generator_convergence.csv` |
+| 25 aggregators across the number of attributes | `aggregator_dimensionality_<dataset>_raw.csv`, `_summary.csv`, `_frr.csv` |
 
 Every `_summary` table (and `hyperparameter_sensitivity.csv`,
-`real_data_reference.csv`) gives, per metric, the mean over seeds with its
+`real_data_reference.csv`, `aggregator_dimensionality_*_frr.csv`) gives, per metric, the mean over seeds with its
 standard error and 95% t-interval (`_mean`, `_sem`, `_ci_low`, `_ci_high`;
 `seed_summary` in `scripts/_exp_utils.py`).  Paired differences (10, 15,
 19-22) have their own 95% t-intervals.
 
-Scripts that checkpoint (03, 19-22, 24) resume from the files they find here, so
+Scripts that checkpoint (03, 19-22, 24, 25) resume from the files they find here, so
 a file from another protocol must not be left in place.

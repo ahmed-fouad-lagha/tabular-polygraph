@@ -41,13 +41,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
 from _detection import (
-    ERROR_TYPES,
-    TARGET_FRR,
-    attribution_metrics,
-    corrupt,
-    detection_metrics,
+    VARIANTS,
+    detection_rows,
     hif_outputs,
     split_real,
+    variant_auditor,
 )
 from _exp_utils import (
     N_SEEDS_PAIRED,
@@ -59,36 +57,6 @@ from _exp_utils import (
     utility_cohort,
     utility_metrics_on_holdout,
 )
-from tabular_polygraph.fidelity.hif.auditor import HIFAuditor
-from tabular_polygraph.fidelity.hif.orchestrator import build_hif_config
-
-# name -> (ablation_mode, aggregation)
-VARIANTS: dict[str, tuple[str, str]] = {
-    "LSE": ("lse_only", "geometric"),
-    "NIC": ("nic_only", "geometric"),
-    "Rules": ("rules_only", "geometric"),
-    "LSE+NIC": ("lse_nic", "geometric"),
-    "LSE+Rules": ("lse_rules", "geometric"),
-    "NIC+Rules": ("nic_rules", "geometric"),
-    "Full (geometric)": ("full", "geometric"),
-    "Full (arithmetic)": ("full", "arithmetic"),
-    "Full (harmonic)": ("full", "harmonic"),
-    "Full (product)": ("full", "product"),
-    "Full (min)": ("full", "min"),
-    "Full (vote)": ("full", "vote"),
-}
-
-
-def auditor(variant: str, seed: int) -> HIFAuditor:
-    mode, aggregation = VARIANTS[variant]
-    return HIFAuditor(
-        build_hif_config(
-            random_state=seed,
-            target_frr=TARGET_FRR,
-            ablation_mode=mode,
-            aggregation=aggregation,
-        )
-    )
 
 
 def detection_seed(dataset: str, n_rows: int, seed: int, levels: list[float]):
@@ -96,32 +64,11 @@ def detection_seed(dataset: str, n_rows: int, seed: int, levels: list[float]):
     model, cal, evaluation = split_real(real, seed)
     rows = []
     for variant in VARIANTS:
-        hif = auditor(variant, seed).fit(model, calibration_data=cal)
-        genuine_frr = float(hif_outputs(hif.score(evaluation))["flags"].mean())
-        for strategy in ERROR_TYPES:
-            for level in levels:
-                corrupted, changed = corrupt(
-                    strategy, evaluation, model, evaluation, level, seed, "real"
-                )
-                out = hif_outputs(hif.score(corrupted))
-                marked = changed.any(axis=1).to_numpy()
-                rows.append(
-                    {
-                        "seed": seed,
-                        "variant": variant,
-                        "corruption": strategy,
-                        "level": level,
-                        "genuine_frr": genuine_frr,
-                        **detection_metrics(
-                            marked, out["flags"], out["scores"], "error"
-                        ),
-                        **(
-                            attribution_metrics(changed, out["flags"], out["blamed"])
-                            if strategy != "marginal_resampling"
-                            else {}
-                        ),
-                    }
-                )
+        hif = variant_auditor(variant, seed).fit(model, calibration_data=cal)
+        rows += [
+            {"seed": seed, "variant": variant} | row
+            for row in detection_rows(hif, model, evaluation, seed, levels)
+        ]
         print(f"  detection seed {seed} {variant} done", flush=True)
     return rows
 
@@ -138,7 +85,7 @@ def utility_seed(dataset: str, n_rows: int, seed: int, generator: str):
     }
     rows = []
     for variant in VARIANTS:
-        hif = auditor(variant, seed).fit(train)
+        hif = variant_auditor(variant, seed).fit(train)
         keep = ~hif_outputs(hif.score(syn))["flags"]
         filtered = syn[keep]
         enough = keep.sum() >= 10

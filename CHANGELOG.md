@@ -287,6 +287,14 @@
   filter at the same retention, HIF's flag rate on synthetic rows, and its
   false-rejection rate on held-out genuine rows.  Gaps compare groups with
   at least 30 rows.
+- Aggregators across the number of attributes (script 25, new; reviewer 1,
+  comment 1): per seed, nested column subsets of Credit (4, 8, 12, 16, 24
+  columns, each with the table's share of numeric columns) and, at each
+  width, every aggregator of the full model fitted and calibrated on the
+  same rows.  Reports the measured false-rejection rate on genuine rows and
+  detection of each planted error type.  The HIF variants and the detection
+  loop of script 06 moved to `_detection.py` (`VARIANTS`,
+  `variant_auditor`, `detection_rows`) so both scripts share them.
 - Every table reports its spread across seeds the same way (reviewer 1,
   comment 8b): one helper, `seed_summary`, gives per metric the mean over
   seeds, its standard error and 95% t-interval.  Scripts 02, 03, 05, 06, 07,
