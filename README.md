@@ -2,8 +2,6 @@
 
 <img src="assets/logo.png" alt="Tabular Polygraph logo" width="140"/>
 
-# Tabular Polygraph
-
 **Row-level integrity auditing for synthetic tabular data**
 
 [![CI](https://github.com/ahmed-fouad-lagha/tabular-polygraph/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmed-fouad-lagha/tabular-polygraph/actions/workflows/ci.yml)
