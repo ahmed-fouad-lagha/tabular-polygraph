@@ -240,8 +240,16 @@ def run_cell(dataset: str, generator: str, seed: int, n_rows: int) -> dict:
     train, _, n = benchmark_cohort(dataset, n_rows, seed)
     syn = generate(train, n, seed, generator)
     cache = cohort_cache_path(train, n, seed, generator)
-    trace = pd.read_csv(cache.with_suffix(".loss.csv"))
-    meta = json.loads(cache.with_suffix(".json").read_text())
+    trace_path, meta_path = cache.with_suffix(".loss.csv"), cache.with_suffix(".json")
+    for path in (trace_path, meta_path):
+        if not path.exists():
+            raise FileNotFoundError(
+                f"{path} is missing: the check reads the loss trace and metadata "
+                "that generate() caches next to the cohort (cache on, "
+                "TP_SYNTH_CACHE not 0)"
+            )
+    trace = pd.read_csv(trace_path)
+    meta = json.loads(meta_path.read_text())
     series = loss_series(generator, trace)
     losses = {
         f"{name}_{key}": value
@@ -253,6 +261,7 @@ def run_cell(dataset: str, generator: str, seed: int, n_rows: int) -> dict:
         "dataset": dataset,
         "generator": generator,
         "seed": seed,
+        "rows": n_rows,
         "n_train": len(train),
         "budget": int(budget),
         "budget_unit": "steps" if generator == "tabddpm" else "epochs",
@@ -279,10 +288,10 @@ def main() -> None:
     out = Path(args.output_dir) / "generator_convergence.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     rows = pd.read_csv(out).to_dict("records") if out.exists() else []
-    finished = {(r["dataset"], r["generator"], r["seed"]) for r in rows}
+    finished = {(r["dataset"], r["generator"], r["seed"], r["rows"]) for r in rows}
     for dataset in args.datasets:
         for generator in args.generators:
-            if (dataset, generator, args.seed) in finished:
+            if (dataset, generator, args.seed, args.rows) in finished:
                 continue
             rows.append(run_cell(dataset, generator, args.seed, args.rows))
             pd.DataFrame(rows).to_csv(out, index=False)  # checkpoint

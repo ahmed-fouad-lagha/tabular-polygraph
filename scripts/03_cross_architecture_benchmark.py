@@ -162,7 +162,10 @@ def run_benchmark(
             f"  resuming: {len(already)} cells already in {csv_path.name}", flush=True
         )
 
+    # Failures of this run only: a cell that failed before is retried, and
+    # either succeeds (it is in csv_path) or fails again (it is logged again).
     errors_path = output_dir / "full_benchmark_errors.csv"
+    errors_path.unlink(missing_ok=True)
     failures: list[dict] = []
 
     def record(i: int, outcome: tuple[dict | None, dict | None]) -> None:

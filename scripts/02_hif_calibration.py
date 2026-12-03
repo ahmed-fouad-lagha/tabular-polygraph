@@ -74,9 +74,7 @@ def _safe_spearman(x: np.ndarray, y: np.ndarray) -> tuple[float, float]:
     res = spearmanr(x, y)
     rho = float(np.asarray(getattr(res, "statistic", np.nan)).reshape(-1)[0])
     p = float(np.asarray(getattr(res, "pvalue", 1.0)).reshape(-1)[0])
-    if np.isnan(rho):
-        return 0.0, 1.0
-    return rho, p
+    return rho, p  # NaN when a metric is constant: rho is undefined
 
 
 def main() -> None:
