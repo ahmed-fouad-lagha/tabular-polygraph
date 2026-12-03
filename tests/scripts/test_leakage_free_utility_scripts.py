@@ -1,4 +1,4 @@
-"""Scripts 03, 06 and 10: fitted components see only the real training split.
+"""Scripts 03, 06, 10 and 19: fitted components see only the real training split.
 
 Each script is run with its data, generator, auditor and utility functions
 replaced by recorders that log which real rows (by ``row_id``) reach them.
@@ -255,3 +255,108 @@ def test_threshold_summary_pairs_by_seed_when_a_seed_is_missing():
     )
     row = threshold.summarize(raw).set_index("target_frr").loc[frr]
     assert row["delta_f1"] == pytest.approx(0.01)
+
+
+def test_leakage_free_runner_never_passes_test_rows_to_fitters(
+    tmp_path, monkeypatch
+) -> None:
+    import _exp_utils
+
+    runner = _load("leakage_free_utility", "19_leakage_free_utility.py")
+    real = pd.DataFrame(
+        {
+            "row_id": range(20),
+            "feature": range(20),
+            "target": [0, 1] * 10,
+        }
+    )
+    calls: dict[str, object] = {}
+
+    def fake_load_real(dataset_id: str, n: int, seed: int) -> pd.DataFrame:
+        calls["load_count"] = int(calls.get("load_count", 0)) + 1
+        assert (dataset_id, n, seed) == ("toy", 20, 42)
+        return real.copy()
+
+    def fake_generate(train: pd.DataFrame, n: int, seed: int, generator: str):
+        calls["generator_rows"] = set(train["row_id"])
+        assert len(train) == 14
+        assert n == 20
+        assert seed == 42
+        assert generator == "gaussian_copula"
+        return train.sample(n=n, replace=True, random_state=seed).reset_index(drop=True)
+
+    def fake_audit(train: pd.DataFrame, synthetic: pd.DataFrame, seed: int) -> dict:
+        calls["auditor_rows"] = set(train["row_id"])
+        assert set(train["row_id"]) == calls["generator_rows"]
+        return {
+            "row_penalties": np.zeros(len(synthetic)),
+            "row_flags": np.zeros(len(synthetic), dtype=bool),
+            "hif_score": 1.0,
+            "violation_rate": 0.0,
+        }
+
+    def fake_utility(
+        train: pd.DataFrame,
+        synthetic: pd.DataFrame,
+        test: pd.DataFrame,
+        target: str,
+        seed: int,
+    ) -> dict:
+        calls["utility_train_rows"] = set(train["row_id"])
+        calls["utility_test_rows"] = set(test["row_id"])
+        assert set(train["row_id"]).isdisjoint(set(test["row_id"]))
+        assert len(test) == 6
+        assert target == "target"
+        assert seed == 42
+        return {"f1": 0.5, "accuracy": 0.5}
+
+    monkeypatch.setattr(_exp_utils, "load_real", fake_load_real)
+    runner.generate = fake_generate
+    runner.audit_hif = fake_audit
+    runner.utility_metrics_on_holdout = fake_utility
+
+    def fake_rule_mask(train: pd.DataFrame, synthetic: pd.DataFrame):
+        calls["rule_rows"] = set(train["row_id"])
+        return np.zeros(len(synthetic))
+
+    runner.rule_mask = fake_rule_mask
+
+    def fake_random(train, synthetic, test, target, keep, seed):
+        calls.setdefault("random_keep", []).append(keep)
+        calls["random_train_rows"] = set(train["row_id"])
+        return 0.4
+
+    runner.random_filter_utility = fake_random
+    raw_path, summary_path = runner.run_experiment(
+        dataset_id="toy",
+        target="target",
+        generator_type="gaussian_copula",
+        n_rows=20,
+        n_seeds=1,
+        test_size=0.30,
+        output_dir=tmp_path,
+    )
+
+    assert calls["generator_rows"] == calls["auditor_rows"]
+    assert calls["generator_rows"] == calls["utility_train_rows"]
+    assert calls["generator_rows"] == calls["rule_rows"]  # rules: train rows only
+    assert calls["rule_rows"].isdisjoint(calls["utility_test_rows"])
+    assert calls["random_train_rows"] == calls["generator_rows"]
+    assert calls["random_keep"] == [20, 20]  # nothing flagged: both keep all rows
+    summary = pd.read_csv(summary_path)
+    assert set(summary["filter"]) == {"hif", "rules"}
+    np.testing.assert_allclose(summary["vs_random_mean"], 0.1)  # 0.5 - 0.4
+    assert (summary["f1_real_mean"] == 0.5).all()
+    assert raw_path.exists()
+    assert summary_path.exists()
+
+    runner.run_experiment(
+        dataset_id="toy",
+        target="target",
+        generator_type="gaussian_copula",
+        n_rows=20,
+        n_seeds=1,
+        test_size=0.30,
+        output_dir=tmp_path,
+    )
+    assert calls["load_count"] == 1
