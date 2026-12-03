@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from tabular_polygraph.generators.gaussian_copula import (
     _CategoricalMarginal,
@@ -106,3 +107,58 @@ class TestGaussianCopula:
         assert corr is not None
         assert corr.shape[0] == corr.shape[1]
         assert np.allclose(np.diag(corr.values), 1.0, atol=0.01)
+
+
+class TestGaussianCopulaEdgeCases:
+    """Degenerate inputs: one column, perfect dependence, constant columns."""
+
+    def test_single_numeric_column(self):
+        from tabular_polygraph.generators import GaussianCopulaGenerator
+
+        gen = GaussianCopulaGenerator()
+        gen.fit(pd.DataFrame({"x": list(range(100))}))
+        syn = gen.generate(20, seed=42)
+        assert len(syn) == 20
+        assert syn["x"].notna().all()
+
+    def test_perfectly_correlated_columns_stay_correlated(self):
+        from tabular_polygraph.generators import GaussianCopulaGenerator
+
+        gen = GaussianCopulaGenerator()
+        gen.fit(pd.DataFrame({"a": list(range(100)), "b": list(range(100))}))
+        syn = gen.generate(50, seed=42)
+        assert syn["a"].corr(syn["b"]) > 0.8
+
+    def test_constant_columns_stay_constant(self):
+        from tabular_polygraph.generators import GaussianCopulaGenerator
+
+        rng = np.random.default_rng(0)
+        df = pd.DataFrame(
+            {"const1": [1] * 100, "const2": ["A"] * 100, "real": rng.normal(size=100)}
+        )
+        gen = GaussianCopulaGenerator()
+        gen.fit(df)
+        syn = gen.generate(30, seed=42)
+        assert (syn["const1"] == 1).all()
+        assert (syn["const2"] == "A").all()
+
+    @pytest.mark.parametrize("n", [1, 10, 50, 100])
+    def test_generates_the_requested_number_of_rows(self, n):
+        from tabular_polygraph.generators import GaussianCopulaGenerator
+
+        rng = np.random.default_rng(0)
+        df = pd.DataFrame({"a": rng.normal(size=200), "b": rng.choice(["X", "Y"], 200)})
+        gen = GaussianCopulaGenerator()
+        gen.fit(df)
+        assert len(gen.generate(n, seed=42)) == n
+
+    def test_no_filters_returns_unfiltered_rows(self):
+        from tabular_polygraph.generators import GaussianCopulaGenerator
+
+        rng = np.random.default_rng(0)
+        df = pd.DataFrame({"a": rng.normal(size=100), "b": rng.choice(["X", "Y"], 100)})
+        gen = GaussianCopulaGenerator()
+        gen.fit(df)
+        unfiltered = gen.generate(50, filters=None, seed=42).drop(columns="syn_id")
+        default = gen.generate(50, seed=42).drop(columns="syn_id")
+        pd.testing.assert_frame_equal(unfiltered, default)
