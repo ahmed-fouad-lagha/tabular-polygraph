@@ -1,0 +1,254 @@
+"""make_tables: cell formatting, table layout, and numbers equal to the outputs."""
+
+import importlib.util
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+_spec = importlib.util.spec_from_file_location(
+    "make_tables", SCRIPTS / "make_tables.py"
+)
+mt = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mt)
+
+
+def _columns(line: str) -> int:
+    """Columns a body or header line spans (``\\multicolumn`` counted)."""
+    spans = [int(n) for n in re.findall(r"\\multicolumn\{(\d+)\}", line)]
+    line = re.sub(
+        r"\\begin\{tabular\}.*?\\end\{tabular\}", "X", line
+    )  # stacked headers
+    cells = line.removesuffix(r" \\").split(" & ")
+    return len(cells) + sum(n - 1 for n in spans)
+
+
+def _check_shape(tex: str) -> None:
+    """Every row of the ``tabular`` has as many columns as declared."""
+    align = re.match(r"\\begin\{tabular\}\{@\{\}(\w+)@\{\}\}", tex).group(1)
+    for line in tex.splitlines():
+        if line.endswith(r" \\"):
+            assert _columns(line) == len(align), line
+
+
+# --------------------------------------------------------------------------
+# formatting
+
+
+def test_num_uses_a_minus_sign_and_no_negative_zero():
+    assert mt.num(-0.0361) == "$-$0.036"
+    assert mt.num(-0.0001) == "0.000"
+    assert mt.num(-0.0001, sign=True) == "+0.000"
+    assert mt.num(0.0361, sign=True) == "+0.036"
+    assert mt.num(12.345, digits=1) == "12.3"
+
+
+def test_fmt_and_fmt_delta():
+    assert mt.fmt(0.85, 0.05) == "0.850 $\\pm$ 0.050"
+    assert mt.fmt(0.85) == "0.850"  # spread undefined (one seed)
+    assert mt.fmt(np.nan, 0.1) == "--"
+    assert mt.fmt_delta(0.02, -0.01, 0.05) == "+0.020 [$-$0.010, +0.050]"
+    assert mt.fmt_delta(0.02, np.nan, np.nan) == "+0.020"
+    assert mt.fmt_delta(np.nan, 0.0, 1.0) == "--"
+
+
+def test_tabular_layout():
+    tex = mt.tabular(
+        ["A", "B", "C"],
+        [mt.group_header("block", 3), ["1", "2", "3"], ["4", "5", "6"]],
+        "lcc",
+        group_breaks=[0, 2],
+        spans=[("", 1), ("Both", 2)],
+    )
+    lines = tex.splitlines()
+    assert lines[0] == r"\begin{tabular}{@{}lcc@{}}"
+    assert r"\multicolumn{2}{c}{Both}" in tex and r"\cmidrule(lr){2-3}" in tex
+    assert lines.count(r"\midrule") == 2  # after the header, before row 2
+    assert r"\multicolumn{3}{@{}l}{block} \\" in lines
+    _check_shape(tex)
+
+
+def test_spans_must_cover_the_header():
+    with pytest.raises(ValueError):
+        mt.tabular(["A", "B"], [["1", "2"]], spans=[("x", 1)])
+
+
+# --------------------------------------------------------------------------
+# numbers equal the outputs
+
+
+def _detection(tmp_path: Path) -> Path:
+    rows = []
+    for seed, auc, recall in ((1, 0.80, 0.50), (2, 0.90, 0.70)):
+        for level in (0.1, 0.4):
+            for cohort in ("real", "synthetic"):
+                rows.append(
+                    {
+                        "seed": seed,
+                        "method": "HIF",
+                        "cohort": cohort,
+                        "kind": "error",
+                        "corruption": "marginal_resampling",
+                        "level": level,
+                        "roc_auc": auc if level == 0.4 else 0.6,
+                        "recall": recall,
+                        "f1": 0.5,
+                        "attribution_accuracy": 0.9,
+                        "attribution_random": 0.25,
+                    }
+                )
+    pd.DataFrame(rows).to_csv(tmp_path / "detection_census_acs_raw.csv", index=False)
+    return tmp_path
+
+
+def test_detection_cells_are_mean_and_sem_over_seeds(tmp_path):
+    tex = mt.table_detection(_detection(tmp_path), "census_acs")
+    _check_shape(tex)
+    hif = next(line for line in tex.splitlines() if "& HIF &" in line)
+    cells = hif.removesuffix(r" \\").split(" & ")
+    # ROC-AUC 10%, ROC-AUC 40%, recall 10%, recall 40%
+    assert cells[2] == mt.fmt(0.6, 0.0)
+    assert cells[3] == mt.fmt(
+        0.85, 0.05
+    )  # mean of 0.80 and 0.90; SEM = SD / sqrt(2) = 0.05
+    assert cells[4] == cells[5] == mt.fmt(0.6, 0.1)
+    assert hif.startswith("Marginal resampling & HIF")
+
+
+def test_attribution_has_a_random_row_per_error_type(tmp_path):
+    tex = mt.table_attribution(_detection(tmp_path), "census_acs")
+    _check_shape(tex)
+    assert r" & Random column & 0.250 & 0.250 \\" in tex
+
+
+def test_identity_layers_count_a_missing_layer_as_zero(tmp_path):
+    pd.DataFrame(
+        [
+            {
+                "dataset": "credit",
+                "generator": "ctgan",
+                "seed": 1,
+                "method": "HIF",
+                "hif_caught_lse": 3,
+                "hif_caught_nic": 1,
+                "hif_caught_rules": np.nan,
+            },
+            {
+                "dataset": "credit",
+                "generator": "ctgan",
+                "seed": 2,
+                "method": "HIF",
+                "hif_caught_lse": np.nan,
+                "hif_caught_nic": 2,
+                "hif_caught_rules": 2,
+            },
+            {
+                "dataset": "credit",
+                "generator": "ctgan",
+                "seed": 1,
+                "method": "LOF",
+                "hif_caught_lse": np.nan,
+                "hif_caught_nic": np.nan,
+                "hif_caught_rules": np.nan,
+            },
+        ]
+    ).to_csv(tmp_path / "identity_verification_raw.csv", index=False)
+    tex = mt.table_identity_layers(tmp_path)
+    _check_shape(tex)
+    # shares: seed 1 (0.75, 0.25, 0), seed 2 (0, 0.5, 0.5)
+    expected = [mt.fmt(0.375, 0.375), mt.fmt(0.375, 0.125), mt.fmt(0.25, 0.25)]
+    assert f"Credit & CTGAN & {' & '.join(expected)} \\\\" in tex
+
+
+def test_leakage_free_differences_are_paired_per_seed(tmp_path):
+    d = tmp_path / "leakage_free"
+    d.mkdir()
+    pd.DataFrame(
+        {
+            "seed": [1, 2, 3],
+            "f1_real": 0.9,
+            "f1_full": [0.50, 0.60, 0.70],
+            "f1_hif": [0.55, 0.66, 0.77],  # +0.05, +0.06, +0.07
+            "f1_random_hif": [0.5, 0.6, 0.7],
+            "retention_hif_pct": 80.0,
+            "f1_rules": [0.5, 0.6, 0.7],
+            "f1_random_rules": [0.5, 0.6, 0.7],
+            "retention_rules_pct": 90.0,
+        }
+    ).to_csv(d / "leakage_free_census_acs_ctgan_household_income_raw.csv", index=False)
+    tex = mt.table_leakage_free(tmp_path, [("census_acs", "household_income", "ctgan")])
+    _check_shape(tex)
+    hif = next(line for line in tex.splitlines() if line.startswith("Synthetic, HIF"))
+    half = 0.01 / np.sqrt(3) * 4.302653  # t(0.975, 2)
+    assert mt.fmt_delta(0.06, 0.06 - half, 0.06 + half) in hif
+    assert "Synthetic, mined rules & 90.0 $\\pm$ 0.0 &" in tex
+
+
+def test_genuine_flags_shares_of_hif_layers(tmp_path):
+    pd.DataFrame(
+        [
+            {
+                "seed": 1,
+                "method": "HIF",
+                "frr": 0.04,
+                "hif_flags_lse": 2,
+                "hif_flags_nic": 1,
+                "hif_flags_rules": 1,
+            },
+            {
+                "seed": 2,
+                "method": "HIF",
+                "frr": 0.06,
+                "hif_flags_lse": 1,
+                "hif_flags_nic": 1,
+                "hif_flags_rules": 0,
+            },
+            {"seed": 1, "method": "LOF", "frr": 0.05},
+            {"seed": 2, "method": "LOF", "frr": 0.05},
+        ]
+    ).to_csv(tmp_path / "detection_census_acs_genuine_frr.csv", index=False)
+    tex = mt.table_genuine_flags(tmp_path, ["census_acs", "online_purchases"])
+    _check_shape(tex)
+    assert "& Census ACS \\\\" in tex and "Online" not in tex  # absent dataset left out
+    assert f"HIF & {mt.fmt(0.05, 0.01)} \\\\" in tex
+    assert f"HIF flags from LSE & {mt.fmt(0.5, 0.0)} \\\\" in tex
+
+
+# --------------------------------------------------------------------------
+# missing and malformed inputs
+
+
+def _run(tmp_path, monkeypatch) -> tuple[int, list[str]]:
+    dest = tmp_path / "tables"
+    monkeypatch.setattr(
+        sys, "argv", ["make_tables", "--outputs", str(tmp_path), "--dest", str(dest)]
+    )
+    status = mt.main()
+    return status, sorted(p.stem for p in dest.iterdir())
+
+
+def test_missing_inputs_are_skipped(tmp_path, capsys, monkeypatch):
+    assert all(tex is None for tex in mt.all_tables(tmp_path).values())
+    status, written = _run(tmp_path, monkeypatch)
+    assert status == 0 and written == []
+    assert "skipped (inputs missing)" in capsys.readouterr().out
+
+
+def test_a_malformed_input_fails_loudly_without_stopping_the_rest(
+    tmp_path, capsys, monkeypatch
+):
+    _detection(tmp_path)  # has no pr_auc column
+    status, written = _run(tmp_path, monkeypatch)
+    assert status == 1
+    assert "detection_census_acs_prauc (KeyError" in capsys.readouterr().err
+    assert {
+        "detection_census_acs",
+        "detection_census_acs_f1",
+        "attribution_census_acs",
+    } <= set(written)
+    assert "detection_census_acs_prauc" not in written and "architecture" not in written
