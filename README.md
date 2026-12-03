@@ -248,6 +248,14 @@ bash scripts/run_all.sh            # every experiment, in dependency order
 bash scripts/run_all.sh 05 06      # selected steps only
 ```
 
+Without uv, the same versions install with pip from `requirements.lock`,
+which is generated from `uv.lock`:
+
+```bash
+pip install -r requirements.lock
+pip install --no-deps -e .
+```
+
 Each script in `scripts/` writes its results to `outputs/` (described in
 [`outputs/README.md`](outputs/README.md)) and its log to `logs/`. Generated
 synthetic cohorts are cached in `data/synthetic_cache/`, so each generator is
@@ -280,8 +288,8 @@ pre-commit install
 pytest
 ```
 
-Continuous integration runs the linters and the test suite on every push and
-pull request to `main`.
+Continuous integration runs the linters and the test suite, on the locked
+dependency versions, on every push and pull request to `main`.
 
 ## License
 

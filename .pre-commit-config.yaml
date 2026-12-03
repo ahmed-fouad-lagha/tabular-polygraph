@@ -27,3 +27,22 @@ repos:
         additional_dependencies: [types-PyYAML, types-requests]
         pass_filenames: false
         args: ["tabular_polygraph", "--ignore-missing-imports"]
+
+  # requirements.lock is generated from uv.lock; this fails when they differ.
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.12.23
+    hooks:
+      - id: uv-export
+        files: ^(uv\.lock|pyproject\.toml|requirements\.lock)$
+        args:
+          - --frozen
+          - --no-hashes
+          - --no-emit-project
+          - --extra=ctgan
+          - --extra=tvae
+          - --extra=tabddpm
+          - --extra=vine
+          - --extra=plot
+          - --extra=test
+          - --output-file=requirements.lock
+          - --quiet

@@ -123,6 +123,10 @@
   validated component.
 
 ### API
+- `requirements.lock` is generated from `uv.lock` (`uv export`; a pre-commit
+  hook fails when they differ).  It was compiled separately with Python 3.13
+  and pinned other versions (torch 2.13.0 instead of 2.14.1).  CI installs
+  it, so tests run on the locked versions instead of the newest releases.
 - CLI help: `--hif-epochs` sets the size of each sentinel random forest
   (10 x N trees); it was described as training epochs of a neural model.
   `evaluate --type` accepts only `cross_sectional`, the only data type
