@@ -3,6 +3,8 @@
 ## 2.0.0 — journal revision (unreleased)
 
 ### HIF method
+- Boolean columns are categorical in HIF, as in the rest of the package
+  (they were numeric, so NIC regressed on them).
 - Hubs are ranked by normalised gain over the majority class instead of raw
   accuracy.  A candidate must beat the majority guess significantly (one-sided
   z-test, `LSEConfig.hub_min_z` = 2.33) and gain at least `min_hub_gain`
@@ -92,6 +94,13 @@
   `fidelity_report(real_holdout=...)`, CLI `--real-holdout`).  Without one it
   tests on a split of the real data the generator may have seen, and reports
   `leakage_free: False`.
+- Without a holdout, Downstream's classes are those of the real training
+  split: a class whose real rows all fell in the internal test split was
+  kept and counted against the real baseline only, which can never predict
+  it, so the TSTR/TRR ratio came out too high.
+- `fidelity_report(columns=...)` names a requested column missing from the
+  real or synthetic data (a `ValueError`) instead of failing with a
+  `KeyError`.
 - The privacy module (`privacy_audit`, `--privacy`) is removed.  Checked against
   Anonymeter and a true holdout, its membership-inference, singling-out and
   linkability scores rated a generator that copies its training data as low
@@ -177,6 +186,10 @@
   generic post-processing (schema filter and `drop_duplicates`) is not
   applied.  Unconditional, like the other generators (the original
   conditions on the class label).  `fit_info` reports the column types used.
+  `generate` without a seed draws a fresh sample, like the other
+  generators; with filters that match fewer than `n` rows it warns; the loss
+  trace ends at the last step; `verbose=True` prints the loss every 1,000
+  steps.
 
 ### Experiments
 - Downstream utility is evaluated only on datasets with a genuine target
