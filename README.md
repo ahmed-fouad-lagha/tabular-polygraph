@@ -11,6 +11,26 @@
 
 </div>
 
+<p align="center">
+  <a href="#overview"><strong>Overview</strong></a>
+  ·
+  <a href="#how-hif-works"><strong>How HIF Works</strong></a>
+  ·
+  <a href="#quick-start"><strong>Quick Start</strong></a>
+  ·
+  <a href="#python-api"><strong>API Reference</strong></a>
+  ·
+  <a href="#reproducing-the-experiments"><strong>Benchmarks</strong></a>
+</p>
+
+---
+
+> TThe package provides five tabular generators, a fidelity report that places HIF next to standard metrics, and the scripts that reproduce the accompanying experiments.
+
+---
+
+## Overview
+
 Synthetic tables can match the real data column by column and still contain
 rows that no real record could have: a five-year-old with a high-school
 diploma, an income that contradicts the hours worked. Aggregate fidelity
@@ -18,23 +38,6 @@ metrics average such rows away. Tabular Polygraph audits each synthetic row
 individually with the **Hybrid Integrity Framework (HIF)**, flags the rows that
 break dependencies present in the real data, and names the layer and column
 responsible for each flag.
-
-The package also provides five tabular generators, a fidelity report that
-places HIF next to standard metrics, and the scripts that reproduce the
-accompanying experiments.
-
-## Contents
-
-- [How HIF works](#how-hif-works)
-- [Installation](#installation)
-- [Quick start](#quick-start)
-- [Python API](#python-api)
-- [Command-line interface](#command-line-interface)
-- [Datasets and generators](#datasets-and-generators)
-- [Reproducing the experiments](#reproducing-the-experiments)
-- [Scope and limitations](#scope-and-limitations)
-- [Development](#development)
-- [License](#license)
 
 ## How HIF works
 
@@ -260,23 +263,6 @@ synthetic cohorts are cached in `data/synthetic_cache/`, so each generator is
 trained once per dataset and seed. TabDDPM dominates the running time; a GPU
 is strongly recommended. The last step writes LaTeX tables of all results to
 `outputs/tables/`.
-
-Releases are archived on Zenodo
-([concept DOI 10.5281/zenodo.24664526](https://doi.org/10.5281/zenodo.24664526));
-the git tag of each release identifies the code that produced its results.
-[`CHANGELOG.md`](CHANGELOG.md) lists the changes between releases.
-
-## Scope and limitations
-
-- HIF judges plausibility **relative to the reference data**. A dependency
-  absent from, or too rare in, the real data cannot be checked, and a flag is
-  evidence of implausibility, not proof of an error.
-- The false-flag bound assumes the held-out and audited genuine rows are
-  exchangeable; under distribution shift between them it does not hold.
-- Filtering flagged rows does not always improve downstream models; the
-  effect depends on the dataset and the prediction target.
-- Only cross-sectional tables are supported; time series and panel data are
-  not.
 
 ## Development
 
