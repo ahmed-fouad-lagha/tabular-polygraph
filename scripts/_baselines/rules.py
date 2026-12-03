@@ -17,12 +17,14 @@ license) was read for unstated details only:
 HCS and MDI are reported in the paper as cohort averages of exactly these
 per-row, per-check indicators.  Long et al. write their rules by hand for
 their one dataset; ``RULE_SETS`` below does the same for ours, keeping only
-the paper's kinds (hierarchies and arithmetic identities; no dataset here has
-the paper's third kind, date order) and only rules every real row satisfies.
+the paper's kinds (hierarchies and arithmetic identities; no dataset as loaded
+has the paper's third kind, date order: the Online Purchases source has order
+and shipment dates, which the loader drops) and only rules every real row
+satisfies.
 Adult, Credit Default and Census ACS have none: their constraints are at most
 semantic (e.g. "Husband" implies male), which the paper's code discards, and
 the arithmetic candidates (Credit's month-to-month delay chain, Census cost
-burden = 12 housing cost / income) fail on 32% and 99% of real rows.
+burden = 12 housing cost / income) fail on 32% and 100% of real rows.
 
 Our choices, beyond the paper: the per-row score pools both kinds as the share
 of checks violated (the paper reports HCS and MDI separately), and

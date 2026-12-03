@@ -138,3 +138,20 @@ def test_types_drop_constant_and_id_columns_and_binary_numerics_are_nominal():
 def test_unknown_learner_is_rejected():
     with pytest.raises(ValueError, match="unknown learners"):
         FRaCDetector(learners=("svm_linear", "knn"))
+
+
+def test_scores_do_not_depend_on_the_dtype_of_a_nominal_column():
+    """A generator may return 0.0/1.0 for an integer 0/1 column."""
+    rng = np.random.default_rng(3)
+    b = rng.integers(0, 2, 300)
+    real = pd.DataFrame(
+        {
+            "x": b * 2.0 + rng.normal(scale=0.3, size=300),
+            "b": b,
+            "y": rng.normal(size=300),
+        }
+    )
+    det = FRaCDetector(learners=("tree",), seed=0).fit(real)
+    rows = real.head(50)
+    as_float = rows.assign(b=rows["b"].astype(float))
+    np.testing.assert_allclose(det.score(as_float), det.score(rows))

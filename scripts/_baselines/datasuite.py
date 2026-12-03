@@ -37,6 +37,13 @@ Two scores, as the paper defines them:
 * ``inconsistency`` (Definition 3.1): the number of features outside their
   interval (the paper's nu times d), with Delta / (1 + Delta) breaking ties.
 
+Choices that follow the paper rather than the notebooks: ceil(d / 2) PCA
+components (Appendix B.1; the Adult notebook uses 8 for 12 features) and
+one-hot encoded categories (the code label-encodes them as integers).  So a
+column with K categories counts as K features in both scores, and an unseen
+category (an all-zero one-hot row) usually falls inside every interval, so
+``inconsistency`` barely registers it.
+
 Adaptations, disclosed: all features are scored (the code's notebooks chose
 "suspect" features with KS tests against the test set, which would make the
 feature set depend on the rows being scored); missing numeric values take the

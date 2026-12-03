@@ -133,10 +133,13 @@ class PrunedTree(BaseEstimator):
     which scikit-learn does not provide.
     """
 
-    def __init__(self, tree=None, seed: int = 0, max_candidates: int = 20) -> None:
+    def __init__(
+        self, tree=None, seed: int = 0, max_candidates: int = 20, scoring=None
+    ) -> None:
         self.tree = tree
         self.seed = seed
         self.max_candidates = max_candidates
+        self.scoring = scoring  # GridSearchCV scoring; None: the tree's own score
 
     def fit(self, X, y):
         tree = clone(self.tree)
@@ -146,7 +149,9 @@ class PrunedTree(BaseEstimator):
             alphas = np.quantile(alphas, np.linspace(0, 1, self.max_candidates))
         cv = KFold(3, shuffle=True, random_state=self.seed)
         if len(alphas) > 1 and len(y) >= 6:
-            search = GridSearchCV(tree, {"ccp_alpha": alphas}, cv=cv)
+            search = GridSearchCV(
+                tree, {"ccp_alpha": alphas}, cv=cv, scoring=self.scoring
+            )
             self.model_ = search.fit(X, y).best_estimator_
         else:
             self.model_ = tree.fit(X, y)

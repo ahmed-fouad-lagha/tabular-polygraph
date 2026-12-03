@@ -35,10 +35,20 @@ Adaptations, disclosed:
   R_k against the class-prior predictor keeps the "worse than the mean
   predictor gets weight 0" rule.  Categorical inputs are one-hot encoded;
 * missing input values take the training median; a missing target value
-  contributes 0.
+  contributes 0;
+* the tree's pruning strength is chosen by the error ALSO scores: R^2 for a
+  numeric target, the Brier score for a nominal one; ``learner="linear"``
+  uses scikit-learn's default L2-penalised logistic regression for nominal
+  targets;
+* folds are shuffled (the paper takes contiguous blocks).
 
-``attribute`` returns the addends w_k e_k / sum_k w_k of Eq. 3 (the paper's
-Table 5 explains outliers by its largest addends); they sum to o(i)^2.
+The error is pooled over the folds before the square root, as in the paper's
+Algorithm 1; the authors' RapidMiner operator (``ALSOOperator.java``)
+averages per-fold RRSEs instead.
+
+``attribute`` returns the addends w_k e_k / sum_k w_k of Eq. 3, which sum to
+o(i)^2.  The paper's Table 5 and the authors' operator report w_k e_k, without
+the division: the same ranking of columns, scaled by a constant per model.
 """
 
 from __future__ import annotations
@@ -56,6 +66,11 @@ from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 from .base import Detector, PrunedTree, is_categorical
 
 LEARNERS = ("tree", "linear")
+
+
+def _neg_brier(estimator, X, y) -> float:
+    """GridSearchCV scorer: minus the mean Brier score (higher is better)."""
+    return -float(ALSODetector._brier(estimator, X, y).mean())
 
 
 class ALSODetector(Detector):
@@ -103,25 +118,35 @@ class ALSODetector(Detector):
                 if nominal
                 else DecisionTreeRegressor(min_samples_leaf=4, random_state=self.seed)
             )
-            estimator = PrunedTree(tree, self.seed)
+            # Pruning is chosen by the error ALSO scores: Brier for a nominal
+            # target, squared error (R^2) for a numeric one.
+            estimator = PrunedTree(
+                tree, self.seed, scoring=_neg_brier if nominal else None
+            )
         return Pipeline([("inputs", ColumnTransformer(parts)), ("model", estimator)])
 
     # errors ------------------------------------------------------------------
+
+    @staticmethod
+    def _brier(model, X: pd.DataFrame, y: pd.Series) -> np.ndarray:
+        """Brier score per row; a class the model never saw counts as a full
+        miss (its probability is 0)."""
+        proba = model.predict_proba(X)
+        index = {c: i for i, c in enumerate(model.classes_)}
+        onehot = np.zeros_like(proba)
+        unseen = np.zeros(len(y), dtype=bool)
+        for r, value in enumerate(np.asarray(y)):
+            if value in index:
+                onehot[r, index[value]] = 1.0
+            else:
+                unseen[r] = True
+        return ((proba - onehot) ** 2).sum(axis=1) + unseen
 
     def _errors(self, target: str, model, X: pd.DataFrame, y: pd.Series) -> np.ndarray:
         """Squared error of each row (numeric: z-space; nominal: Brier)."""
         if target in self.numeric:
             return (y.to_numpy(float) - model.predict(X).astype(float)) ** 2
-        proba = model.predict_proba(X)
-        index = {c: i for i, c in enumerate(model.classes_)}
-        onehot = np.zeros_like(proba)
-        unseen = np.zeros(len(y), dtype=bool)
-        for r, value in enumerate(y.to_numpy()):
-            if value in index:
-                onehot[r, index[value]] = 1.0
-            else:
-                unseen[r] = True  # a class the model never saw has probability 0
-        return ((proba - onehot) ** 2).sum(axis=1) + unseen
+        return self._brier(model, X, y)
 
     def _baseline_errors(self, target: str, y: pd.Series) -> np.ndarray:
         """Squared error of the mean / class-prior predictor."""
@@ -141,7 +166,6 @@ class ALSODetector(Detector):
         self.mean = real[self.numeric].astype(float).mean()
         self.std = real[self.numeric].astype(float).std(ddof=0).replace(0.0, 1.0)
         X = self._standardise(real)
-        folds = KFold(min(self.folds, len(real)), shuffle=True, random_state=self.seed)
         self.weight: dict[str, float] = {}
         self.scale: dict[str, float] = {}
         self.models: dict[str, object] = {}
@@ -155,6 +179,11 @@ class ALSODetector(Detector):
                 self.weight[col] = 0.0  # constant attribute (footnote 5)
                 continue
             errors = np.empty(len(yk))
+            # Folds over the rows whose value is known (missing values can
+            # leave fewer than ``self.folds`` of them).
+            folds = KFold(
+                min(self.folds, len(yk)), shuffle=True, random_state=self.seed
+            )
             for train, held in folds.split(Xk):
                 model = self._model(col).fit(Xk.iloc[train], yk.iloc[train])
                 errors[held] = self._errors(col, model, Xk.iloc[held], yk.iloc[held])
