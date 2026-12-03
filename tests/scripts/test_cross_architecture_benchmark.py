@@ -25,7 +25,7 @@ def _fake_cell(ds, target, task, gen, seed, n_rows):
         "task": task,
         "generator": gen,
         "seed": seed,
-        "n_rows": n_rows,
+        "rows": n_rows,
         "retention_pct": 90.0,
         "ks_complement": 0.9,
         "association_similarity": 0.9,
@@ -52,7 +52,7 @@ def test_failures_are_separate_retried_and_reported(monkeypatch, tmp_path):
     errors = pd.read_csv(tmp_path / "full_benchmark_errors.csv")
     assert results["generator"].tolist() == ["gaussian"]  # no error rows mixed in
     assert errors["generator"].tolist() == ["broken"]
-    assert mod._done_cells(tmp_path / "full_benchmark.csv") == {
+    assert mod._done_cells(tmp_path / "full_benchmark.csv", 100) == {
         ("census_acs", "gaussian", 42)
     }
 
@@ -65,6 +65,10 @@ def test_failures_are_separate_retried_and_reported(monkeypatch, tmp_path):
     )
     mod.run_benchmark(datasets, ["gaussian", "broken"], 1, 100, tmp_path)
     assert calls == ["broken"]
+
+    # Another --rows must not be appended to these cells.
+    with pytest.raises(SystemExit, match="rows"):
+        mod.run_benchmark(datasets, ["gaussian"], 1, 200, tmp_path)
 
 
 def test_append_rejects_mismatched_columns(tmp_path):

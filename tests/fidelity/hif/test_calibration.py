@@ -129,3 +129,16 @@ def test_robust_exceedance_handles_mostly_zero_layer():
     cal = np.r_[np.zeros(95), np.full(5, 3.0)]  # IQR = 0
     out = robust_exceedance(cal, np.array([0.0, 3.0]))
     assert out[0] == 0.0 and out[1] > 0 and np.isfinite(out).all()
+
+
+def test_calibration_pvalues_are_exactly_leave_one_out():
+    """Bit-identical to counting the other rows, so a tie with a new row's
+    p-value stays a tie (no one-ulp drift)."""
+    from tabular_polygraph.fidelity.hif.calibration import calibration_pvalues
+
+    s = np.random.default_rng(0).normal(size=133)
+    s[:10] = s[10]  # ties
+    loo = calibration_pvalues(s)
+    for i in range(len(s)):
+        others = np.delete(s, i)
+        assert loo[i] == (1 + (others >= s[i]).sum()) / (len(s) + 1.0)

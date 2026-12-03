@@ -8,13 +8,18 @@ not tracked.
 
 | Script | Files |
 |---|---|
+| 01 dependency-gap figure | `dependency_gap.pdf`, `dependency_gap.png` |
 | 02 HIF calibration under corruption | `hif_calibration_<strategy>_<dataset>.csv`, `_summary.csv`, `_monotonicity.csv` |
 | 03 cross-architecture benchmark | `full_benchmark.csv`, `full_benchmark_errors.csv` (failed cells, retried on rerun), `full_benchmark_summary.csv` |
 | 05 error detection, all methods at one false-rejection rate | `detection_<dataset>_raw.csv`, `_summary.csv`, `_genuine_frr.csv`, `_genuine_frr_summary.csv` |
 | 06 component and aggregator ablation | `ablation_detection_<dataset>_*.csv`, `ablation_utility_<dataset>_<generator>_*.csv` |
-| 07 hyperparameter sensitivity | `hyperparameter_sensitivity_raw.csv`, `hyperparameter_sensitivity.csv` |
+| 07 hyperparameter sensitivity | `hyperparameter_sensitivity_<dataset>_raw.csv`, `hyperparameter_sensitivity_<dataset>.csv` (census_acs, adult) |
+| 08 scalability | `scalability_benchmark.csv` |
 | 09 identity-violating rows per method | `identity_verification_raw.csv`, `_summary.csv` |
+| 10 threshold vs. utility | `threshold_utility_sensitivity_raw.csv`, `_summary.csv` |
+| 11 sample-complexity bounds | `sample_complexity_bounds.csv` |
 | 14 real-data reference (Table 1) | `real_data_reference_raw.csv`, `real_data_reference.csv` |
+| 15 multiple-comparison correction of Table 1 | `multiple_comparisons.csv` |
 | 17 stock SDV audit | `stock_sdv_audit_raw.csv`, `stock_sdv_audit_summary.csv` |
 | 18 representation drift | `representation_drift_raw.csv`, `_groups.csv`, `_summary.csv` |
 | 19-22 leakage-free utility | `leakage_free/` |
@@ -22,7 +27,7 @@ not tracked.
 | 24 generator convergence check | `generator_convergence.csv` |
 | 25 aggregators across the number of attributes | `aggregator_dimensionality_<dataset>_raw.csv`, `_summary.csv`, `_frr.csv` |
 
-Every `_summary` table (and `hyperparameter_sensitivity.csv`,
+Every `_summary` table (and `hyperparameter_sensitivity_<dataset>.csv`,
 `real_data_reference.csv`, `aggregator_dimensionality_*_frr.csv`) gives, per metric, the mean over seeds with its
 standard error and 95% t-interval (`_mean`, `_sem`, `_ci_low`, `_ci_high`;
 `seed_summary` in `scripts/_exp_utils.py`).  Paired differences (10, 15,

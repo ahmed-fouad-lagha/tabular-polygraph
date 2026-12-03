@@ -17,6 +17,7 @@ from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
+from tabular_polygraph._utils.columns import align_to_reference, numeric_columns
 from tabular_polygraph.dataset import load_dataset
 from tabular_polygraph.fidelity.hif.orchestrator import hif_score
 from tabular_polygraph.fidelity.hif.rules import rule_violation_score
@@ -233,6 +234,7 @@ def write_cohort_metadata(
 ) -> None:
     """Record how a cached cohort was made, next to it (``.json``)."""
     meta = {"seed": seed, "n": n, **recipe, **extra}
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write(
         cache_path.with_suffix(".json"),
         lambda p: p.write_text(json.dumps(meta, indent=1, sort_keys=True)),
@@ -260,8 +262,9 @@ def generate(
     cls = GENERATORS[generator]
     effective_epochs = generator_epochs(generator, len(real), epochs)
     cache_path = _cache_path(real, n, seed, generator, effective_epochs)
-    # Seed first so global RNG state after this call is the same on cache hits
-    # and misses.
+    # The global RNG is left just after set_seed(seed) on a cache hit and on
+    # a miss alike (a miss reseeds after training), so code that runs after
+    # generate() sees the same random stream either way.
     set_seed(seed)
     if _cache_enabled() and cache_path.exists():
         return _read_cached_cohort(cache_path, real, n)
@@ -279,7 +282,8 @@ def generate(
     syn = syn.drop(columns=["syn_id"], errors="ignore").reset_index(drop=True)
 
     if _cache_enabled():
-        _write_cache(cache_path, syn, _loss_trace(gen))
+        # The cohort file is written last: its presence marks a complete
+        # entry (metadata and loss trace included).
         write_cohort_metadata(
             cache_path,
             seed,
@@ -288,6 +292,8 @@ def generate(
             device=getattr(gen, "fit_info", {}).get("device", "local"),
             fit_seconds=fit_seconds,
         )
+        _write_cache(cache_path, syn, _loss_trace(gen))
+    set_seed(seed)
     return syn
 
 
@@ -348,8 +354,13 @@ def audit_hif(
     seed: int = 42,
     **kwargs,
 ) -> dict:
-    """Run the current HIF orchestrator and return its result dict."""
+    """Run the current HIF orchestrator and return its result dict.
+
+    The synthetic rows are first given the real rows' representation per
+    column (``align_to_reference``), as ``FidelityPipeline`` does.
+    """
     columns = real.columns.intersection(synthetic.columns).tolist()
+    synthetic = align_to_reference(real[columns], synthetic[columns])
     return hif_score(real, synthetic, columns=columns, random_state=seed, **kwargs)
 
 
@@ -406,9 +417,7 @@ class UtilityEncoding:
             c for c in train_real.columns if c != target and c in synthetic.columns
         ]
         self.target = target
-        self.numeric = [
-            c for c in shared if pd.api.types.is_numeric_dtype(train_real[c])
-        ]
+        self.numeric = numeric_columns(train_real[shared])
         self.levels = {
             c: sorted(train_real[c].dropna().unique().tolist(), key=str)
             for c in shared
@@ -638,7 +647,7 @@ def aggregate_metrics(
     categorical columns) is NaN; metric errors propagate.
     """
     columns = real.columns.intersection(synthetic.columns).tolist()
-    num_cols = [c for c in columns if pd.api.types.is_numeric_dtype(real[c])]
+    num_cols = numeric_columns(real[columns])  # bool columns are categorical
     cat_cols = [c for c in columns if c not in num_cols]
     out: dict = dict.fromkeys(
         ("moment_matching", "ks_complement", "tv_complement"), np.nan
@@ -679,7 +688,7 @@ def seed_summary(
     than two values the spread is NaN.  The interval is a t-interval: a
     bootstrap of 5-10 seeds is unreliable.
     """
-    grouped = frame.groupby(keys, sort=False)[metrics]
+    grouped = frame.groupby(keys, sort=False, dropna=False)[metrics]  # keep NaN keys
     mean, sem, n = grouped.mean(), grouped.sem(), grouped.count()
     half = sem * stats.t.ppf(0.975, (n - 1).where(n > 1))
     parts = {

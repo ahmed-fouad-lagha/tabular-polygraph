@@ -84,6 +84,7 @@ def _run_cell(
         "task": task,
         "generator": gen_name,
         "seed": seed,
+        "rows": n_rows,
         "n_real_train": len(real),
         "n_real_test": 0 if test is None else len(test),
         "retention_pct": round(retention, 1),
@@ -118,11 +119,20 @@ def _attempt_cell(cell: tuple) -> tuple[dict | None, dict | None]:
         return None, failure
 
 
-def _done_cells(csv_path: Path) -> set[tuple]:
-    """Cells already in the results file (failures live elsewhere)."""
+def _done_cells(csv_path: Path, n_rows: int) -> set[tuple]:
+    """Cells already in the results file (failures live elsewhere).
+
+    Refuses a file written with another ``--rows``: its cells are not the
+    cells of this run, and mixing them would corrupt the summary.
+    """
     if not csv_path.exists():
         return set()
-    df = pd.read_csv(csv_path, usecols=["dataset", "generator", "seed"])
+    df = pd.read_csv(csv_path, usecols=["dataset", "generator", "seed", "rows"])
+    if set(df["rows"]) != {n_rows}:
+        raise SystemExit(
+            f"{csv_path} was written with rows {sorted(set(df['rows']))}, not "
+            f"{n_rows}; remove it or rerun with the same --rows."
+        )
     return {(r.dataset, r.generator, int(r.seed)) for r in df.itertuples()}
 
 
@@ -155,7 +165,7 @@ def run_benchmark(
         for gen_name in generator_names
         for seed_i in range(n_seeds)
     ]
-    already = _done_cells(csv_path)
+    already = _done_cells(csv_path, n_rows)
     cells = [c for c in cells if (c[0], c[3], c[4]) not in already]
     if already:
         print(

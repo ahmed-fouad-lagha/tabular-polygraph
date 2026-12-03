@@ -87,7 +87,7 @@ def paired_summary(group: pd.DataFrame, metric: str) -> dict[str, float | int]:
 def run(
     n_seeds: int, output_dir: Path, test_size: float = 0.30, seed_start: int = 42
 ) -> tuple[Path, Path]:
-    """Run and checkpoint the four pre-specified configurations."""
+    """Run and checkpoint the pre-specified configurations (``CONFIGS``)."""
     output_dir.mkdir(parents=True, exist_ok=True)
     raw_path = output_dir / "leakage_free_label_noise_raw.csv"
     summary_path = output_dir / "leakage_free_label_noise_summary.csv"

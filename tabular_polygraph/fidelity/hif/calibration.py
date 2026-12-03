@@ -64,9 +64,14 @@ def calibration_pvalues(calibration_scores: np.ndarray) -> np.ndarray:
     that contains itself would count it twice and inflate its validity.
     """
     s = np.asarray(calibration_scores, dtype=float)
-    if len(s) == 0:
+    n = len(s)
+    if n == 0:
         return np.ones(0)
-    return conformal_pvalues(s, s) - 1.0 / (len(s) + 1.0)
+    # #{j : s_j >= s_i} counts row i itself, so it equals 1 + #{j != i : ...}.
+    # Integer counts keep these p-values bit-identical to conformal_pvalues'
+    # for an equal score (a float subtraction could differ by one ulp).
+    n_ge = n - np.searchsorted(np.sort(s), s, side="left")
+    return n_ge / (n + 1.0)
 
 
 def aggregate_validities(validities: list[np.ndarray], method: str) -> np.ndarray:

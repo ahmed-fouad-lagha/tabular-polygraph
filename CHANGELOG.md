@@ -3,6 +3,12 @@
 ## 2.0.0 — journal revision (unreleased)
 
 ### HIF method
+- Leave-one-out calibration p-values are computed from integer counts, so a
+  calibration row and a new row with the same score get bit-identical
+  p-values (the float subtraction differed by one ulp for about a quarter of
+  the rows, which could break ties at the threshold).
+- In an ablation mode, a layer the mode leaves out reports a NaN violation
+  rate (was 0.0) and its rule counts and rules are not reported.
 - Boolean columns are categorical in HIF, as in the rest of the package
   (they were numeric, so NIC regressed on them).
 - Hubs are ranked by normalised gain over the majority class instead of raw
@@ -53,6 +59,14 @@
   honoured (they were previously hard-coded).
 
 ### Metrics
+- The vine copula generator fitted the independence copula: its default
+  truncation level 0 means *no* trees in pyvinecopulib, so every numeric
+  dependence was lost (a 0.9 correlation came out as 0.0).  This was so in
+  v1.0.0, i.e. the submitted vine results.  The default now fits the full
+  vine (`trunc_lvl=None`); 0 is refused.
+- The correlation ratio ignores unused levels of a categorical dtype (an
+  absent level made an independent pair score a perfect association).
+- `AlphaBeta.compute` uses only the `columns` it is given.
 - beta-recall follows Alaa et al. (2022) / synthcity: a real point is covered
   only if its nearest synthetic point is closer than its nearest other real
   point and lies within the beta-quantile radius around the synthetic centre.
@@ -192,6 +206,19 @@
   steps.
 
 ### Experiments
+- Hyperparameter sensitivity (07) also runs on Adult.  On Census ACS the only
+  categorical column is `state` (the others are area-level rates), so the
+  corruption is near-invisible and recall cannot move; on Adult it is
+  detectable.  Output files carry the dataset name.
+- `generate()` leaves the global random state just after `set_seed(seed)` on
+  a cache hit and a miss alike (a miss consumed it in training), and writes
+  the cohort file after its metadata, so a present cohort is a complete one.
+- `audit_hif` gives the synthetic rows the real rows' representation
+  (`align_to_reference`), as `FidelityPipeline` does; `aggregate_metrics`
+  and the utility encoding treat boolean columns as categorical.
+- `seed_summary` keeps groups whose key is missing.
+- The cross-architecture benchmark (03) records `rows` and refuses to resume
+  a results file written with another `--rows`.
 - Stock SDV audit (17): every seed sampled the same cohort (SDV samples
   from its own fixed random state, and the global seed was set to 0), so
   its spread across seeds was spurious; SDV's random state is now set to the
