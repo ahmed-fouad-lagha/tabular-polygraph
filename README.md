@@ -146,11 +146,6 @@ syn["hif_column"] = hif_results["row_attribution"]  # column blamed for the flag
 print(syn[syn["hif_flag"]].sort_values("hif_penalty", ascending=False).head(5))
 ```
 
-## Citation
-
-Please cite the software via [CITATION.cff](CITATION.cff)
-(DOI [10.5281/zenodo.24664526](https://doi.org/10.5281/zenodo.24664526)).
-
 ## License
 
 This project is licensed under the Apache License 2.0 — see [LICENSE](LICENSE) for details.
