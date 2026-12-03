@@ -123,6 +123,10 @@
   validated component.
 
 ### API
+- CLI help: `--hif-epochs` sets the size of each sentinel random forest
+  (10 x N trees); it was described as training epochs of a neural model.
+  `evaluate --type` accepts only `cross_sectional`, the only data type
+  supported (other values were accepted and ignored).
 - `hif_score` returns `row_flags`, `row_validity`, `row_attribution`,
   `row_attribution_layer`, `layer_pvalues`, `calibration_validity`, per-rule
   held-out statistics and the calibrated `validity_threshold`; `hif_score` is the
