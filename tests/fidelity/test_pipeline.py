@@ -101,3 +101,16 @@ def test_requested_columns_missing_from_a_frame_are_named():
     real = pd.DataFrame({"x": rng.normal(size=50), "g": rng.choice(["a", "b"], 50)})
     with pytest.raises(ValueError, match=r"synthetic data lacks .*\['g'\]"):
         fidelity_report(real, real[["x"]], columns=["x", "g"])
+
+
+def test_fidelity_report_on_two_categorical_columns():
+    """A small, all-categorical table still yields a full summary."""
+    import pandas as pd
+
+    from tabular_polygraph.fidelity import fidelity_report
+
+    real = pd.DataFrame({"cat1": ["A", "B"] * 20, "cat2": ["X", "Y"] * 20})
+    syn = real.sample(frac=1.0, random_state=0).reset_index(drop=True)
+    summary = fidelity_report(real, syn)["summary"]
+    assert summary["rows_real"] == summary["rows_synthetic"] == 40
+    assert summary["tv_complement"] == 1.0  # same marginals
