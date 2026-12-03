@@ -18,12 +18,6 @@
 
 The Hybrid Integrity Framework (HIF) is a row-level audit for synthetic tabular data. Aggregate metrics can show close marginal alignment even when individual synthetic rows break dependencies present in the real data. HIF checks every synthetic row with three complementary layers (sentinel classifiers for categorical dependencies, residual checks for numeric columns, and mined implication rules), turns each layer's score into a conformal p-value against held-out real rows, and flags the row when the combined validity falls below a calibrated threshold. The threshold is set so that a genuine row is flagged with probability at most a chosen rate (5% by default; guaranteed when the held-out and audited genuine rows are exchangeable), and every flag names the layer and column responsible. HIF is a diagnostic relative to the available reference data, not a universal validity certificate.
 
-<p align="center">
-	<img src="assets/hif_architecture.png" alt="Hybrid Integrity Framework architecture" width="88%"/>
-	<br>
-	<em>Figure 1: The Hybrid Integrity Framework (HIF)</em>
-</p>
-
 HIF provides:
 
 - **Logical Sentinel Ensemble (LSE):** conditional classifiers over binned feature values, including quantized numeric hubs. Hubs are the columns the rest of the row predicts best, ranked by gain over always guessing the majority value.
