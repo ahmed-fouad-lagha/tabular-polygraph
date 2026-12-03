@@ -114,7 +114,7 @@ def main():
         type=int,
         default=10,
         metavar="N",
-        help="Training epochs for the logical integrity oracle (default: 10)",
+        help="Size of each sentinel random forest: 10 x N trees (default: 10)",
     )
     p.add_argument(
         "--hif-hubs",
@@ -149,11 +149,15 @@ def main():
         "--type",
         type=str,
         default="cross_sectional",
-        metavar="TYPE",
-        help="cross_sectional",
+        choices=["cross_sectional"],
+        help="Data type recorded in the report (only cross_sectional)",
     )
     p.add_argument(
-        "--hif-epochs", type=int, default=10, help="Training epochs for neural auditor"
+        "--hif-epochs",
+        type=int,
+        default=10,
+        metavar="N",
+        help="Size of each sentinel random forest: 10 x N trees (default: 10)",
     )
     p.add_argument(
         "--seed",
