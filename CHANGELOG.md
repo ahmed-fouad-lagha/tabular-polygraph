@@ -207,10 +207,12 @@
 
 ### Experiments
 - `scripts/make_tables.py` writes LaTeX tables of the results (booktabs
-  `tabular` bodies) from the per-seed outputs, every cell computed with `seed_summary`
-  (mean ± SEM; paired differences with their 95% t-interval).  A table whose
-  inputs are missing is skipped; one with a malformed input is reported and
-  the script exits with status 1, after writing the others.
+  `tabular` bodies) to `outputs/tables/`; it is the last step of
+  `scripts/run_all.sh`.  Every cell is computed from the per-seed outputs
+  with `seed_summary` (mean ± SEM; paired differences with their 95%
+  t-interval).  A table whose inputs are missing is skipped; one with a
+  malformed input is reported and the script exits with status 1, after
+  writing the others.
 - Hyperparameter sensitivity (07) also runs on Adult.  On Census ACS the only
   categorical column is `state` (the others are area-level rates), so the
   corruption is near-invisible and recall cannot move; on Adult it is
