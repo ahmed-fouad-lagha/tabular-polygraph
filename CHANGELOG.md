@@ -192,6 +192,22 @@
   steps.
 
 ### Experiments
+- Stock SDV audit (17): every seed sampled the same cohort (SDV samples
+  from its own fixed random state, and the global seed was set to 0), so
+  its spread across seeds was spurious; SDV's random state is now set to the
+  seed.  It uses the real rows of the Table 1 cell and checks the identities
+  script 09 uses (`_baselines.rules.identity_error`; the supermarket tax
+  identity was missing) on the full-table HIF audit, no longer on a
+  projection.
+- Real-data reference (14) uses the rows of the Table 1 cell: fitted on the
+  training split HIF is fitted on in Table 1 and scored on its test split
+  (Adult, Credit, Census ACS), or 80/20 of Table 1's rows (the other two).
+  It was fitted on 2,000 other rows.
+- Script 24 names a missing loss trace or metadata file; scripts 24 and 25
+  resume only a checkpoint written with the same settings; script 03's
+  error log lists the failures of the current run only; script 02 reports
+  an undefined Spearman correlation (a metric constant across levels) as
+  missing, not 0; script 15 explains an empty comparison family.
 - `scripts/run_all.sh` runs every experiment of the paper, in dependency
   order and with the arguments the paper uses, logging each step to `logs/`.
 - Downstream utility is evaluated only on datasets with a genuine target

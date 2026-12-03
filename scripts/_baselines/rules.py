@@ -127,6 +127,14 @@ RULE_SETS: dict[str, RuleSet] = {
 }
 
 
+def identity_error(dataset: str, rows: pd.DataFrame) -> np.ndarray:
+    """Largest relative error over the dataset's identities, per row."""
+    identities = RULE_SETS[dataset].identities
+    if not identities:
+        raise ValueError(f"{dataset} has no arithmetic identities")
+    return np.max([i.relative_error(rows) for i in identities], axis=0)
+
+
 @dataclass
 class LongRulesDetector(Detector):
     """Share of a row's rule checks it violates (higher = more anomalous)."""

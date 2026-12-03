@@ -191,3 +191,15 @@ def test_run_cell_reads_the_cached_cohort_and_its_trace(
     assert expected <= set(row)
     assert ("disc_loss_tail_change" in row) == (generator == "ctgan")
     assert row["device"] in {"cpu", "local"} or row["device"].startswith("cuda")
+
+
+def test_run_cell_names_a_missing_loss_trace(monkeypatch, tmp_path):
+    rng = np.random.default_rng(4)
+    real = pd.DataFrame({"x": rng.normal(size=50)})
+    monkeypatch.setattr(mod, "benchmark_cohort", lambda ds, n, seed: (real, None, 50))
+    monkeypatch.setattr(mod, "generate", lambda *a, **k: real)
+    monkeypatch.setattr(
+        mod, "cohort_cache_path", lambda *a, **k: tmp_path / "cohort.parquet"
+    )
+    with pytest.raises(FileNotFoundError, match="cohort.loss.csv is missing"):
+        mod.run_cell("toy", "ctgan", 42, 50)

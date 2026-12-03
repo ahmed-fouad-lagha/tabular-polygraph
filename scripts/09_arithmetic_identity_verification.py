@@ -43,7 +43,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _baselines.rules import RELATIVE_TOLERANCE, RULE_SETS
+from _baselines.rules import RELATIVE_TOLERANCE, identity_error
 from _detection import Methods
 from _exp_utils import (
     IDENTITY_DATASETS,
@@ -55,14 +55,6 @@ from _exp_utils import (
 
 GENERATORS = ["gaussian", "vine", "ctgan", "tvae", "tabddpm"]
 CALIBRATION_FRACTION = 0.2
-
-
-def identity_error(dataset: str, rows: pd.DataFrame) -> np.ndarray:
-    """Largest relative error over the dataset's identities, per row."""
-    identities = RULE_SETS[dataset].identities
-    if not identities:
-        raise ValueError(f"{dataset} has no arithmetic identities")
-    return np.max([i.relative_error(rows) for i in identities], axis=0)
 
 
 def split_model_calibration(

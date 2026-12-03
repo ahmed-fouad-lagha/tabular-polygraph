@@ -98,6 +98,7 @@ def run_seed(
             rows += [
                 {
                     "seed": seed,
+                    "rows": n_rows,
                     "width": width,
                     "n_numeric": n_numeric,
                     "variant": variant,
@@ -109,6 +110,23 @@ def run_seed(
             ]
         print(f"  seed {seed} width {width} done", flush=True)
     return rows
+
+
+def check_resumable(
+    raw: pd.DataFrame,
+    n_rows: int,
+    widths: tuple[int, ...],
+    levels: list[float],
+    path: Path,
+) -> None:
+    """Refuse to add seeds to a checkpoint written with other settings."""
+    found = (set(raw["rows"]), set(raw["width"]), set(raw["level"]))
+    wanted = ({n_rows}, set(widths), set(levels))
+    if found != wanted:
+        raise SystemExit(
+            f"{path} was written with rows/widths/levels {found}, not {wanted}; "
+            "remove it or rerun with the same settings."
+        )
 
 
 def summarize(raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -140,6 +158,8 @@ def main() -> None:
     raw_path = Path(f"{stem}_raw.csv")
 
     raw = pd.read_csv(raw_path) if raw_path.exists() else pd.DataFrame()
+    if len(raw):
+        check_resumable(raw, args.rows, widths, levels, raw_path)
     done = set(raw["seed"]) if len(raw) else set()
     for seed in range(42, 42 + args.seeds):
         if seed in done:

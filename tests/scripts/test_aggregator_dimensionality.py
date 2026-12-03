@@ -96,3 +96,15 @@ def test_run_seed_fits_each_aggregator_on_the_subset_only(monkeypatch):
     assert len(calibration) == 2 * len(mod.AGGREGATOR_VARIANTS)
     assert {"roc_auc_mean", "roc_auc_ci_low", "f1_sem"} <= set(detection.columns)
     assert len(detection) == len(rows)  # one seed: one row per cell
+
+
+def test_resume_refuses_other_settings(tmp_path):
+    raw = pd.DataFrame(
+        {"seed": [42, 42], "rows": 2000, "width": [4, 8], "level": [0.1, 0.4]}
+    )
+    path = tmp_path / "raw.csv"
+    mod.check_resumable(raw, 2000, (4, 8), [0.1, 0.4], path)  # same: fine
+    with pytest.raises(SystemExit, match="rows/widths/levels"):
+        mod.check_resumable(raw, 2000, (4, 8), [0.2], path)
+    with pytest.raises(SystemExit):
+        mod.check_resumable(raw, 1000, (4, 8), [0.1, 0.4], path)

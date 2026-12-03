@@ -5,12 +5,14 @@ Computes the HIF auditor's own operating characteristics on genuine held-out
 real data, providing the reference row for Table 1 and the empirical
 false-rejection (violation) rate of the framework.
 
-Protocol (held-out), per seed (the seeds of script 03):
-    * adult / credit:          fit on 2,000 real rows, score 2,000 other
-      rows drawn from the cache remainder.
-    * census_acs (2,462 rows): fit on 2,000, score the remaining 462 rows.
-    * online_purchases (664) and supermarket_sales (1,000): fit on 80% of the
-      real cohort, score the remaining 20%.
+Protocol (held-out), per seed (the seeds of script 03), with the real rows
+of the Table 1 cell (``benchmark_cohort``):
+    * adult / credit / census_acs: the auditor is fitted on the training
+      split Table 1's HIF is fitted on (70% of 2,000 rows) and scores the
+      untouched test split (30%).
+    * online_purchases (664) and supermarket_sales (1,000): Table 1 fits on
+      every row, so none is left unseen; the auditor is fitted on 80% of them
+      and scores the other 20%.
 
 A "replayed training" row (auditor fit and scored on the same data) is also
 written to expose the framework-level overfitting signature: the auditor scores
@@ -37,23 +39,24 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 # ruff: noqa: E402
-from _exp_utils import BENCHMARK_DATASETS, N_SEEDS_PAIRED, audit_hif, seed_summary
-from tabular_polygraph.dataset import load_cached
+from _exp_utils import (
+    BENCHMARK_DATASETS,
+    N_SEEDS_PAIRED,
+    audit_hif,
+    benchmark_cohort,
+    seed_summary,
+)
 
-N_TRAIN = 2000
+N_ROWS = 2000  # as in script 03
+HOLDOUT_FRACTION = 0.2  # datasets without a test split in Table 1
 
 
-def split(full: pd.DataFrame, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Training rows and held-out rows (see the module docstring)."""
-    if len(full) >= 2 * N_TRAIN:
-        train = full.sample(N_TRAIN, random_state=seed)
-        test = full.drop(train.index).sample(N_TRAIN, random_state=seed)
-    elif len(full) >= N_TRAIN:
-        train = full.sample(N_TRAIN, random_state=seed)
-        test = full.drop(train.index)
-    else:
-        train = full.sample(int(len(full) * 0.8), random_state=seed)
-        test = full.drop(train.index)
+def split(dataset: str, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Training rows and held-out real rows (see the module docstring)."""
+    train, test, _ = benchmark_cohort(dataset, N_ROWS, seed)
+    if test is None:
+        held_out = train.sample(frac=HOLDOUT_FRACTION, random_state=seed)
+        train, test = train.drop(held_out.index), held_out
     return train.reset_index(drop=True), test.reset_index(drop=True)
 
 
@@ -68,7 +71,7 @@ def audit(train: pd.DataFrame, scored: pd.DataFrame, seed: int) -> dict:
 
 
 def run_seed(dataset: str, seed: int) -> list[dict]:
-    train, test = split(load_cached(dataset).reset_index(drop=True), seed)
+    train, test = split(dataset, seed)
     return [
         {"dataset": dataset, "split": "held_out", "seed": seed}
         | audit(train, test, seed),

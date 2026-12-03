@@ -1,5 +1,5 @@
 """
-Experiment: 16-Configuration Utility Battery + Multiple-Comparison Correction.
+Experiment: Utility Battery + Multiple-Comparison Correction.
 
 Computes, for every dataset--generator configuration in the cross-architecture
 benchmark, the paired F1 difference (HIF-filtered minus full synthetic) with
@@ -87,6 +87,11 @@ def main() -> None:
     # Configurations with estimable deltas define the correction family.
     estimable = out["n"] >= 3
     m = int(estimable.sum())
+    if m == 0:
+        raise SystemExit(
+            f"No configuration in {BENCHMARK_CSV} has 3 or more paired seeds; "
+            "run script 03 first."
+        )
     alpha_bonf = ALPHA / m
     out.loc[:, "bonf_threshold"] = alpha_bonf
     out.loc[:, "sig_ttest"] = out["p_ttest"] < ALPHA
