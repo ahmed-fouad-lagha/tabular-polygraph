@@ -8,13 +8,14 @@ from tabular_polygraph.generators import GaussianCopulaGenerator
 
 
 def test_e2e_generate_and_evaluate():
-    np.random.seed(42)
+    """Generate from a fitted model, then evaluate with downstream utility."""
+    rng = np.random.default_rng(42)
     n = 100
     real_df = pd.DataFrame(
         {
-            "age": np.random.randint(18, 70, size=n),
-            "income": np.random.normal(50000, 15000, size=n),
-            "approved": np.random.choice([0, 1], size=n),
+            "age": rng.integers(18, 70, size=n),
+            "income": rng.normal(50000, 15000, size=n),
+            "approved": rng.choice([0, 1], size=n),
         }
     )
 
