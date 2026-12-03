@@ -1,4 +1,4 @@
-"""Shared protocol of the error-detection experiments (scripts 05 and 06).
+"""Shared protocol of the error-detection experiments (scripts 05, 06, 25).
 
 Per seed the real sample is split into model, calibration and evaluation
 rows; methods are fitted on the model rows and calibrated on the calibration
@@ -29,18 +29,39 @@ TARGET_FRR = 0.05
 SPLIT = (0.6, 0.2, 0.2)  # model, calibration, evaluation
 CORRUPTIONS = {**ERROR_TYPES, **CONTROL_TYPES}
 
+# HIF variants of the ablations (06, 25): name -> (ablation_mode, aggregation).
+VARIANTS: dict[str, tuple[str, str]] = {
+    "LSE": ("lse_only", "geometric"),
+    "NIC": ("nic_only", "geometric"),
+    "Rules": ("rules_only", "geometric"),
+    "LSE+NIC": ("lse_nic", "geometric"),
+    "LSE+Rules": ("lse_rules", "geometric"),
+    "NIC+Rules": ("nic_rules", "geometric"),
+    "Full (geometric)": ("full", "geometric"),
+    "Full (arithmetic)": ("full", "arithmetic"),
+    "Full (harmonic)": ("full", "harmonic"),
+    "Full (product)": ("full", "product"),
+    "Full (min)": ("full", "min"),
+    "Full (vote)": ("full", "vote"),
+}
+AGGREGATOR_VARIANTS = [v for v, (mode, _) in VARIANTS.items() if mode == "full"]
+
 __all__ = [
+    "AGGREGATOR_VARIANTS",
     "CONTROL_TYPES",
     "CORRUPTIONS",
     "ERROR_TYPES",
     "Methods",
     "SPLIT",
     "TARGET_FRR",
+    "VARIANTS",
     "attribution_metrics",
     "corrupt",
     "detection_metrics",
+    "detection_rows",
     "hif_outputs",
     "split_real",
+    "variant_auditor",
 ]
 
 
@@ -124,6 +145,54 @@ def attribution_metrics(
         "attribution_random": float(changed.iloc[rows].mean(axis=1).mean()),
         "n_attributed": len(rows),
     }
+
+
+def variant_auditor(variant: str, seed: int) -> HIFAuditor:
+    """Unfitted HIF auditor of one of ``VARIANTS``, calibrated to ``TARGET_FRR``."""
+    mode, aggregation = VARIANTS[variant]
+    return HIFAuditor(
+        build_hif_config(
+            random_state=seed,
+            target_frr=TARGET_FRR,
+            ablation_mode=mode,
+            aggregation=aggregation,
+        )
+    )
+
+
+def detection_rows(
+    hif: HIFAuditor,
+    model: pd.DataFrame,
+    evaluation: pd.DataFrame,
+    seed: int,
+    levels: list[float],
+) -> list[dict]:
+    """A fitted, calibrated HIF auditor on the evaluation rows: its measured
+    false-rejection rate on them untouched, and detection (and attribution)
+    of every error type planted at every level."""
+    genuine_frr = float(hif_outputs(hif.score(evaluation))["flags"].mean())
+    rows = []
+    for strategy in ERROR_TYPES:
+        for level in levels:
+            corrupted, changed = corrupt(
+                strategy, evaluation, model, evaluation, level, seed, "real"
+            )
+            out = hif_outputs(hif.score(corrupted))
+            marked = changed.any(axis=1).to_numpy()
+            rows.append(
+                {
+                    "corruption": strategy,
+                    "level": level,
+                    "genuine_frr": genuine_frr,
+                    **detection_metrics(marked, out["flags"], out["scores"], "error"),
+                    **(
+                        attribution_metrics(changed, out["flags"], out["blamed"])
+                        if strategy != "marginal_resampling"
+                        else {}
+                    ),
+                }
+            )
+    return rows
 
 
 def corrupt(

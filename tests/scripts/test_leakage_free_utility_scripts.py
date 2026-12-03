@@ -18,6 +18,8 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
+from _detection import ERROR_TYPES  # noqa: E402
+
 
 def _load(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, SCRIPTS / filename)
@@ -148,7 +150,9 @@ def test_ablation_utility_is_leakage_free(monkeypatch):
         ablation,
         ["utility_cohort", "generate", "utility_metrics_on_holdout"],
     )
-    monkeypatch.setattr(ablation, "auditor", lambda variant, seed: FakeAuditor(rec))
+    monkeypatch.setattr(
+        ablation, "variant_auditor", lambda variant, seed: FakeAuditor(rec)
+    )
     rows = ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
     rec.assert_leakage_free(["generator", "auditor", "utility"])
     assert [r["variant"] for r in rows] == list(ablation.VARIANTS)
@@ -168,7 +172,9 @@ def test_random_filter_matches_the_variants_retention(monkeypatch):
         "random_filter_utility",
         lambda train, syn, test, target, keep, seed: kept.append(keep) or 0.5,
     )
-    monkeypatch.setattr(ablation, "auditor", lambda variant, seed: FakeAuditor(rec))
+    monkeypatch.setattr(
+        ablation, "variant_auditor", lambda variant, seed: FakeAuditor(rec)
+    )
     rows = ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
     # the fake auditor flags every other row: each variant keeps half
     assert kept == [N_REAL // 2] * len(ablation.VARIANTS)
@@ -183,7 +189,7 @@ def test_ablation_does_not_swallow_auditor_errors(monkeypatch):
         ["utility_cohort", "generate", "utility_metrics_on_holdout"],
     )
     monkeypatch.setattr(
-        ablation, "auditor", lambda variant, seed: FakeAuditor(rec, fail=True)
+        ablation, "variant_auditor", lambda variant, seed: FakeAuditor(rec, fail=True)
     )
     with pytest.raises(ValueError, match="auditor failed"):
         ablation.utility_seed("census_acs", N_REAL, 42, "ctgan")
@@ -204,11 +210,11 @@ def test_ablation_detection_reports_every_variant_and_error(monkeypatch):
     real = pd.DataFrame({"x": x, "y": 2 * x, "g": np.where(x > 0, "a", "b")})
     monkeypatch.setattr(ablation, "full_cohort", lambda ds, n, seed: real)
     monkeypatch.setattr(
-        ablation, "auditor", lambda variant, seed: FakeAuditor(Recorder())
+        ablation, "variant_auditor", lambda variant, seed: FakeAuditor(Recorder())
     )
     monkeypatch.setattr(Recorder, "_log", lambda self, key, frame: None)
     rows = pd.DataFrame(ablation.detection_seed("toy", 200, 42, [0.2]))
-    assert len(rows) == len(ablation.VARIANTS) * len(ablation.ERROR_TYPES)
+    assert len(rows) == len(ablation.VARIANTS) * len(ERROR_TYPES)
     assert rows["genuine_frr"].eq(0.5).all()
     assert rows["roc_auc"].notna().all()
 
