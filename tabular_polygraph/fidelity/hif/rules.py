@@ -370,7 +370,7 @@ def rule_surprise_penalties(
 
     Each violated rule contributes ``-log(1 - c)`` where ``c`` is its held-out
     confidence: violating a rule that real rows break 5% of the time costs
-    about 3.0 nats, one they break 30% of the time about 0.36.  Returns the
+    about 3.0 nats, one they break 30% of the time about 1.2.  Returns the
     summed surprise per row, the violation matrix, and the index of the most
     surprising violated rule per row (-1 if none).
     """

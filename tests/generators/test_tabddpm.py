@@ -80,8 +80,17 @@ def test_low_cardinality_integer_columns_snap_to_training_values(fitted):
 
 def test_training_runs_the_step_budget_and_logs_losses():
     gen = TabDDPMGenerator(**{**TINY, "steps": 250}, batch_size=32).fit(_data())
-    assert gen.loss_values["step"].tolist() == [100, 200]
+    assert gen.loss_values["step"].tolist() == [100, 200, 250]  # ends at steps
     assert np.isfinite(gen.loss_values[["mloss", "gloss"]].to_numpy()).all()
+    short = TabDDPMGenerator(**{**TINY, "steps": 30}).fit(_data())
+    assert short.loss_values["step"].tolist() == [30]
+
+
+def test_verbose_prints_progress(capsys):
+    TabDDPMGenerator(**TINY, verbose=True).fit(_data())
+    assert "TabDDPM step 20/20: loss" in capsys.readouterr().out
+    TabDDPMGenerator(**TINY).fit(_data())
+    assert capsys.readouterr().out == ""
 
 
 def test_defaults_are_the_recommended_configuration():
@@ -213,6 +222,21 @@ def test_filters_select_rows(fitted):
     gen, _ = fitted
     syn = gen.generate(20, filters={"cat": ["a"]}, seed=4)
     assert len(syn) == 20 and set(syn["cat"]) == {"a"}
+
+
+def test_filters_that_match_too_few_rows_warn(fitted):
+    gen, _ = fitted
+    with pytest.warns(UserWarning, match="filters yielded only 0"):
+        syn = gen.generate(20, filters={"cat": ["zzz"]}, seed=4)
+    assert syn.empty
+
+
+def test_unseeded_generate_draws_a_fresh_sample(fitted):
+    gen, _ = fitted
+    a, b = (gen.generate(50).drop(columns="syn_id") for _ in range(2))
+    assert not a.equals(b)
+    c, d = (gen.generate(50, seed=7).drop(columns="syn_id") for _ in range(2))
+    pd.testing.assert_frame_equal(c, d)
 
 
 def test_cli_factory_builds_tabddpm():

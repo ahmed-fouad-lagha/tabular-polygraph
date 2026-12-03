@@ -39,8 +39,14 @@ logger = logging.getLogger(__name__)
 def _shared_columns(
     real: pd.DataFrame, synthetic: pd.DataFrame, columns: list[str] | None
 ) -> list[str]:
+    if columns:
+        for name, frame in (("real", real), ("synthetic", synthetic)):
+            missing = [c for c in columns if c not in frame.columns]
+            if missing:
+                raise ValueError(f"{name} data lacks requested column(s) {missing}")
+        return list(columns)
     drop_lower = {s.lower() for s in DEFAULT_DROP_LIST}
-    return columns or [
+    return [
         c
         for c in real.columns
         if c in synthetic.columns and c.lower() not in drop_lower

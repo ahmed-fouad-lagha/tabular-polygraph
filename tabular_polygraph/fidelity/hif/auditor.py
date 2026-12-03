@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 
 from tabular_polygraph._config import HIFConfig
+from tabular_polygraph._utils.columns import numeric_columns
 
 from .binning import apply_binning, canonicalize_code_columns, fit_binning
 from .calibration import (
@@ -124,9 +125,8 @@ class HIFAuditor:
     def _fit_layers(self, real: pd.DataFrame, columns: list[str]) -> None:
         cfg = self.config
         self._columns = columns
-        self._numeric_cols = [
-            c for c in columns if pd.api.types.is_numeric_dtype(real[c])
-        ]
+        # Boolean columns are categorical, as everywhere else in the package.
+        self._numeric_cols = numeric_columns(real[columns])
         self._categorical_cols = [c for c in columns if c not in self._numeric_cols]
 
         self._bin_edges = fit_binning(real[columns], columns)

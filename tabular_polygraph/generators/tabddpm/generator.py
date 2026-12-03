@@ -36,6 +36,7 @@ left untouched.
 from __future__ import annotations
 
 import time
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -44,6 +45,9 @@ import numpy as np
 import pandas as pd
 
 from ..base import BaseGenerator
+
+# Steps between progress lines when ``verbose``.
+VERBOSE_EVERY = 1000
 
 # Integer-valued numeric columns with at most this many distinct training
 # values are snapped to the nearest training value after sampling.
@@ -102,7 +106,10 @@ class TabDDPMGenerator(BaseGenerator):
     device
         Torch device; default ``cuda`` when available, else ``cpu``.
     seed
-        Seed of training (``fit``) and, unless ``generate`` gets one, sampling.
+        Seed of training (``fit``).  ``generate`` draws a fresh sample unless
+        it is given a seed, like the other generators.
+    verbose
+        Print the mean loss every ``VERBOSE_EVERY`` steps while training.
     """
 
     def _init(
@@ -130,6 +137,7 @@ class TabDDPMGenerator(BaseGenerator):
         self._dim_t = dim_t
         self._device_name = device
         self._seed = seed
+        self._verbose = verbose
         self._numeric: list[str] = []
         self._categorical: list[str] = []
         self._levels: dict[str, list] = {}
@@ -259,7 +267,10 @@ class TabDDPMGenerator(BaseGenerator):
         return self
 
     def _train(self, x, log_every: int = 100) -> pd.DataFrame:
-        """``steps`` AdamW steps over shuffled batches, lr decayed linearly."""
+        """``steps`` AdamW steps over shuffled batches, lr decayed linearly.
+
+        The mean loss is recorded every ``log_every`` steps and after the
+        last step (so the trace ends at ``steps``)."""
         torch = self._torch()
         model = self._model
         optimizer = torch.optim.AdamW(
@@ -283,10 +294,18 @@ class TabDDPMGenerator(BaseGenerator):
                 sums += (loss_multi.item() * len(batch), loss_gauss.item() * len(batch))
                 count += len(batch)
                 step += 1
-                if step % log_every == 0:
+                if step % log_every == 0 or step == self._steps:
                     mloss, gloss = sums / count
                     history.append((step, mloss, gloss, mloss + gloss))
                     sums, count = np.zeros(2), 0
+                    if self._verbose and (
+                        step % VERBOSE_EVERY == 0 or step == self._steps
+                    ):
+                        print(
+                            f"TabDDPM step {step}/{self._steps}: "
+                            f"loss {mloss + gloss:.4f}",
+                            flush=True,
+                        )
         model.eval()
         return pd.DataFrame(history, columns=["step", "mloss", "gloss", "loss"])
 
@@ -297,9 +316,17 @@ class TabDDPMGenerator(BaseGenerator):
         seed: int | None = None,
     ) -> pd.DataFrame:
         sample_n = n * 10 if filters else n
-        with self._seeded(self._seed if seed is None else seed):
+        if seed is None:
+            seed = int(np.random.default_rng().integers(2**63))
+        with self._seeded(seed):
             z = self._model.sample_all(sample_n).numpy()
         df = self._decode(z)
         if filters:
-            df = self._apply_filters(df, filters).head(n)
+            df = self._apply_filters(df, filters)
+            if len(df) < n:
+                warnings.warn(
+                    f"Requested {n} rows but filters yielded only {len(df)}",
+                    stacklevel=3,
+                )
+            df = df.head(n)
         return self._cast_types(df.reset_index(drop=True))

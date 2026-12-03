@@ -158,3 +158,28 @@ def test_holdout_missing_a_column_is_a_clear_error():
         fidelity_report(
             real, syn, target_col="y", real_holdout=_toy(100, 10).drop(columns="g")
         )
+
+
+def test_classes_only_in_the_internal_test_split_are_left_out(monkeypatch):
+    """Without a holdout, a class whose real rows all fall in the internal test
+    split cannot be learnt by the real baseline; it must not count."""
+    from tabular_polygraph.fidelity.metrics import downstream
+
+    def table(offset):
+        x = np.linspace(-3, 3, 400) + offset
+        y = np.where(x > 2.7, "rare", np.where(x > 0, "hi", "lo"))
+        return pd.DataFrame({"x": x, "y": y})
+
+    real, syn = table(0.0), table(0.001)
+    rare = real.index[real["y"] == "rare"]
+
+    def split(X, y, **_):
+        test = rare.union(real.index[::5])
+        train = real.index.difference(test)
+        return X.loc[train], X.loc[test], y.loc[train], y.loc[test]
+
+    monkeypatch.setattr(downstream, "train_test_split", split)
+    res = Downstream(target_col="y").compute(real, syn, ["x", "y"])
+    assert "error" not in res, res
+    # Scored on "lo"/"hi" only: both models are near perfect, ratio ~1.
+    assert res["trr_score"] > 0.95 and abs(res["ratio"] - 1) < 0.05

@@ -88,3 +88,16 @@ def test_coverage_scores_in_summary():
     assert s.authenticity == 0.64
     assert s.stylized_facts_score == 72.5
     assert s.tstr_ratio == 0.91
+
+
+def test_requested_columns_missing_from_a_frame_are_named():
+    import numpy as np
+    import pandas as pd
+    import pytest
+
+    from tabular_polygraph.fidelity import fidelity_report
+
+    rng = np.random.default_rng(0)
+    real = pd.DataFrame({"x": rng.normal(size=50), "g": rng.choice(["a", "b"], 50)})
+    with pytest.raises(ValueError, match=r"synthetic data lacks .*\['g'\]"):
+        fidelity_report(real, real[["x"]], columns=["x", "g"])
