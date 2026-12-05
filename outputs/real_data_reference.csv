@@ -1,0 +1,11 @@
+dataset,split,n_train,n_scored,hif_score_mean,hif_score_sem,hif_score_ci_low,hif_score_ci_high,violation_rate_mean,violation_rate_sem,violation_rate_ci_low,violation_rate_ci_high
+adult,held_out,1400,600,0.9573,0.0049,0.9462,0.9685,0.0427,0.0049,0.0315,0.0538
+adult,replay_train,1400,1400,0.9902,0.0005,0.989,0.9914,0.0098,0.0005,0.0086,0.011
+credit,held_out,1400,600,0.9575,0.0056,0.9449,0.9701,0.0425,0.0056,0.0299,0.0551
+credit,replay_train,1400,1400,0.9876,0.0012,0.9849,0.9902,0.0124,0.0012,0.0098,0.0151
+census_acs,held_out,1400,600,0.9537,0.0058,0.9405,0.9668,0.0463,0.0058,0.0332,0.0595
+census_acs,replay_train,1400,1400,0.9917,0.0005,0.9905,0.9929,0.0083,0.0005,0.0071,0.0095
+online_purchases,held_out,531,133,0.9609,0.0081,0.9425,0.9793,0.0391,0.0081,0.0207,0.0575
+online_purchases,replay_train,531,531,0.9902,0.0023,0.985,0.9955,0.0098,0.0023,0.0045,0.015
+supermarket_sales,held_out,800,200,0.9565,0.0058,0.9434,0.9696,0.0435,0.0058,0.0304,0.0566
+supermarket_sales,replay_train,800,800,0.9897,0.0012,0.9871,0.9924,0.0103,0.0012,0.0077,0.0129
