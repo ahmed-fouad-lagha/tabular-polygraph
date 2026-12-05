@@ -1,45 +1,45 @@
-\begin{tabular}{@{}lcccc@{}}
+\begin{tabular}{@{}lccccc@{}}
 \toprule
-Method & Recall & \begin{tabular}[b]{@{}c@{}}Flags \\ (satisfying)\end{tabular} & Precision & ROC-AUC \\
+Method & Recall & \begin{tabular}[b]{@{}c@{}}Flags \\ (satisfying)\end{tabular} & Precision & ROC-AUC & \begin{tabular}[b]{@{}c@{}}Spearman \\ (size)\end{tabular} \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Online Purchases, Gaussian copula}: violating rows 0.868 $\pm$ 0.004} \\
-HIF & 0.544 $\pm$ 0.067 & 0.064 $\pm$ 0.019 & 0.983 $\pm$ 0.005 & 0.862 $\pm$ 0.008 \\
-Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, Gaussian copula}: violating rows 0.868 $\pm$ 0.004} \\
+HIF & 0.544 $\pm$ 0.067 & 0.064 $\pm$ 0.019 & 0.983 $\pm$ 0.005 & 0.862 $\pm$ 0.008 & 0.311 $\pm$ 0.030 \\
+Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.102 $\pm$ 0.017 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Online Purchases, Vine copula}: violating rows 0.998 $\pm$ 0.001} \\
-HIF & 0.269 $\pm$ 0.050 & 0.067 $\pm$ 0.067 & 0.998 $\pm$ 0.002 & 0.681 $\pm$ 0.053 \\
-Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, Vine copula}: violating rows 0.998 $\pm$ 0.001} \\
+HIF & 0.269 $\pm$ 0.050 & 0.067 $\pm$ 0.067 & 0.998 $\pm$ 0.002 & 0.681 $\pm$ 0.053 & 0.388 $\pm$ 0.015 \\
+Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.175 $\pm$ 0.030 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Online Purchases, CTGAN}: violating rows 1.000 $\pm$ 0.000} \\
-HIF & 0.866 $\pm$ 0.048 & -- & 1.000 $\pm$ 0.000 & -- \\
-Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, CTGAN}: violating rows 1.000 $\pm$ 0.000} \\
+HIF & 0.866 $\pm$ 0.048 & -- & 1.000 $\pm$ 0.000 & -- & 0.013 $\pm$ 0.041 \\
+Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- & 0.041 $\pm$ 0.021 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Online Purchases, TVAE}: violating rows 1.000 $\pm$ 0.000} \\
-HIF & 0.585 $\pm$ 0.087 & -- & 1.000 $\pm$ 0.000 & -- \\
-Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, TVAE}: violating rows 1.000 $\pm$ 0.000} \\
+HIF & 0.585 $\pm$ 0.087 & -- & 1.000 $\pm$ 0.000 & -- & 0.397 $\pm$ 0.025 \\
+Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- & 0.071 $\pm$ 0.014 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Online Purchases, TabDDPM}: violating rows 0.959 $\pm$ 0.008} \\
-HIF & 0.103 $\pm$ 0.021 & 0.671 $\pm$ 0.083 & 0.771 $\pm$ 0.044 & 0.080 $\pm$ 0.014 \\
-Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, TabDDPM}: violating rows 0.959 $\pm$ 0.008} \\
+HIF & 0.103 $\pm$ 0.021 & 0.671 $\pm$ 0.083 & 0.771 $\pm$ 0.044 & 0.080 $\pm$ 0.014 & 0.304 $\pm$ 0.033 \\
+Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.238 $\pm$ 0.077 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Supermarket Sales, Gaussian copula}: violating rows 0.998 $\pm$ 0.001} \\
-HIF & 0.525 $\pm$ 0.019 & 0.050 $\pm$ 0.050 & 1.000 $\pm$ 0.000 & 0.923 $\pm$ 0.031 \\
-Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 \\
+\multicolumn{6}{@{}l}{\emph{Supermarket Sales, Gaussian copula}: violating rows 0.998 $\pm$ 0.001} \\
+HIF & 0.525 $\pm$ 0.019 & 0.050 $\pm$ 0.050 & 1.000 $\pm$ 0.000 & 0.923 $\pm$ 0.031 & 0.769 $\pm$ 0.011 \\
+Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & $-$0.006 $\pm$ 0.015 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Supermarket Sales, Vine copula}: violating rows 0.998 $\pm$ 0.001} \\
-HIF & 0.804 $\pm$ 0.008 & 0.550 $\pm$ 0.229 & 0.998 $\pm$ 0.001 & 0.779 $\pm$ 0.047 \\
-Rule checks & 1.000 $\pm$ 0.000 & 0.550 $\pm$ 0.229 & 0.999 $\pm$ 0.001 & 0.936 $\pm$ 0.027 \\
+\multicolumn{6}{@{}l}{\emph{Supermarket Sales, Vine copula}: violating rows 0.998 $\pm$ 0.001} \\
+HIF & 0.804 $\pm$ 0.008 & 0.550 $\pm$ 0.229 & 0.998 $\pm$ 0.001 & 0.779 $\pm$ 0.047 & 0.546 $\pm$ 0.021 \\
+Rule checks & 1.000 $\pm$ 0.000 & 0.550 $\pm$ 0.229 & 0.999 $\pm$ 0.001 & 0.936 $\pm$ 0.027 & 0.072 $\pm$ 0.010 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Supermarket Sales, CTGAN}: violating rows 1.000 $\pm$ 0.000} \\
-HIF & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- \\
-Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- \\
+\multicolumn{6}{@{}l}{\emph{Supermarket Sales, CTGAN}: violating rows 1.000 $\pm$ 0.000} \\
+HIF & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- & $-$0.008 $\pm$ 0.044 \\
+Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- & $-$0.008 $\pm$ 0.010 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Supermarket Sales, TVAE}: violating rows 1.000 $\pm$ 0.000} \\
-HIF & 0.992 $\pm$ 0.002 & -- & 1.000 $\pm$ 0.000 & -- \\
-Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- \\
+\multicolumn{6}{@{}l}{\emph{Supermarket Sales, TVAE}: violating rows 1.000 $\pm$ 0.000} \\
+HIF & 0.992 $\pm$ 0.002 & -- & 1.000 $\pm$ 0.000 & -- & 0.120 $\pm$ 0.073 \\
+Rule checks & 1.000 $\pm$ 0.000 & -- & 1.000 $\pm$ 0.000 & -- & 0.024 $\pm$ 0.017 \\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Supermarket Sales, TabDDPM}: violating rows 0.999 $\pm$ 0.000} \\
-HIF & 0.345 $\pm$ 0.016 & 0.500 $\pm$ 0.500 & 0.999 $\pm$ 0.001 & 0.391 $\pm$ 0.077 \\
-Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 \\
+\multicolumn{6}{@{}l}{\emph{Supermarket Sales, TabDDPM}: violating rows 0.999 $\pm$ 0.000} \\
+HIF & 0.345 $\pm$ 0.016 & 0.500 $\pm$ 0.500 & 0.999 $\pm$ 0.001 & 0.391 $\pm$ 0.077 & 0.133 $\pm$ 0.022 \\
+Rule checks & 1.000 $\pm$ 0.000 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.337 $\pm$ 0.027 \\
 \bottomrule
 \end{tabular}

@@ -314,7 +314,8 @@ def table_layers(out: Path) -> str | None:
 
 def table_identity(out: Path, methods: list[str] | None = None) -> str | None:
     """Identity-violating synthetic rows each method flags (script 09); one
-    block per dataset and generator, headed by the share of violating rows."""
+    block per dataset and generator, headed by the share of violating rows.
+    Spearman: correlation of the score with the size of the violation."""
     raw = read(out / "identity_verification_raw.csv")
     if raw is None:
         return None
@@ -326,6 +327,7 @@ def table_identity(out: Path, methods: list[str] | None = None) -> str | None:
         "flag_rate_satisfying",
         "precision",
         "roc_auc",
+        "spearman_severity",
     ]
     s = seed_summary(raw, ["dataset", "generator", "method"], metrics, decimals=6)
     s = ordered(
@@ -339,6 +341,7 @@ def table_identity(out: Path, methods: list[str] | None = None) -> str | None:
         stack("Flags", "(satisfying)"),
         "Precision",
         "ROC-AUC",
+        stack("Spearman", "(size)"),
     ]
     rows, breaks = [], []
     for (dataset, generator), g in s.groupby(["dataset", "generator"], sort=False):
@@ -354,7 +357,7 @@ def table_identity(out: Path, methods: list[str] | None = None) -> str | None:
             [label(METHODS, r["method"]), *(cell(r, m) for m in metrics[1:])]
             for _, r in g.iterrows()
         ]
-    return tabular(header, rows, "lcccc", breaks)
+    return tabular(header, rows, "lccccc", breaks)
 
 
 def table_identity_layers(out: Path) -> str | None:
