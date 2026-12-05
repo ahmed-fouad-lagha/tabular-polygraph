@@ -43,8 +43,10 @@ STEPS=(
   "22|scripts/22_leakage_free_label_noise.py"
   "23|scripts/23_rule_calibration_report.py"
   "25|scripts/25_aggregator_dimensionality.py --dataset credit"
-  # LaTeX tables of everything above, to outputs/tables/
+  # LaTeX tables and figures of everything above, to outputs/tables/ and
+  # outputs/figures/
   "tables|scripts/make_tables.py"
+  "figures|scripts/make_figures.py"
 )
 
 selected() {  # selected ID [PREFIX...]: no prefixes selects every step
