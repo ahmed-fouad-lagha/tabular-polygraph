@@ -1,0 +1,6 @@
+corruption_level,hif_score_mean,hif_score_sem,hif_score_ci_low,hif_score_ci_high,association_similarity_mean,association_similarity_sem,association_similarity_ci_low,association_similarity_ci_high,moment_matching_mean,moment_matching_sem,moment_matching_ci_low,moment_matching_ci_high,ks_complement_mean,ks_complement_sem,ks_complement_ci_low,ks_complement_ci_high
+0.0,0.8118,0.0124,0.7775,0.8461,0.9014,0.002,0.8958,0.9071,0.8868,0.0018,0.8818,0.8917,0.9256,0.0018,0.9205,0.9307
+0.1,0.6208,0.0177,0.5718,0.6698,0.8808,0.0013,0.8771,0.8845,0.8868,0.0018,0.8818,0.8917,0.9256,0.0018,0.9205,0.9307
+0.2,0.4768,0.0153,0.4344,0.5192,0.8588,0.0018,0.8538,0.8639,0.8868,0.0018,0.8818,0.8917,0.9256,0.0018,0.9205,0.9307
+0.4,0.2831,0.0124,0.2486,0.3176,0.8178,0.0009,0.8152,0.8205,0.8868,0.0018,0.8818,0.8917,0.9256,0.0018,0.9205,0.9307
+0.6,0.1749,0.0115,0.1429,0.2069,0.7868,0.001,0.784,0.7895,0.8868,0.0018,0.8818,0.8917,0.9256,0.0018,0.9205,0.9307

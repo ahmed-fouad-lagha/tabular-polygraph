@@ -1,0 +1,6 @@
+dataset,rules,median_support,median_fresh_matches,fresh_matches,observed_violations,expected_by_holdout_confidence,expected_by_mining_confidence
+adult,125,0.01,3.0,600,83,62.91,0.0
+census_acs,125,0.01,3.0,417,86,67.79,0.0
+credit,125,0.01,3.0,429,87,57.27,0.0
+online_purchases,125,0.01,1.0,128,37,17.4,0.0
+supermarket_sales,125,0.01,2.0,763,11,4.92,0.0
