@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0.4 (2026-12-05)
+
+### Scripts
+- `make_tables.py`: `identity_hif.tex` is a compact table of HIF on the
+  identity-violating records, one row per generator and one column group per
+  dataset (share of violating records, HIF recall, Spearman correlation of
+  the score with the size of the violation).  The rule checks, which flag
+  every violating record, and the metrics computed on the few
+  identity-satisfying records remain in `identity_all_<dataset>.tex`, whose
+  block headings now say records instead of rows.  Experiment outputs are
+  unchanged.
+
 ## 2.0.3 (2026-12-05)
 
 ### Scripts

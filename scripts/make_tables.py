@@ -366,7 +366,7 @@ def table_identity(
         title = f"{label(DATASETS, dataset)}, {label(GENERATORS, generator)}"
         rows.append(
             group_header(
-                f"\\emph{{{title}}}: violating rows {cell(g.iloc[0], 'violation_rate')}",
+                f"\\emph{{{title}}}: violating records {cell(g.iloc[0], 'violation_rate')}",
                 len(header),
             )
         )
@@ -375,6 +375,39 @@ def table_identity(
             for _, r in g.iterrows()
         ]
     return tabular(header, rows, "lccccc", breaks)
+
+
+def table_identity_hif(out: Path) -> str | None:
+    """HIF on the identity-violating synthetic records (script 09), one row per
+    generator and one column group per dataset: the share of records that
+    violate an identity, the share of those HIF flags, and the correlation of
+    HIF's score with the size of the violation.  The rule checks, which are
+    given the identities, flag every violating record; every method and
+    every metric is in ``identity_all_<dataset>``."""
+    raw = read(out / "identity_verification_raw.csv")
+    if raw is None:
+        return None
+    raw = raw[raw["method"] == "HIF"]
+    if raw.empty:
+        return None
+    metrics = ["violation_rate", "recall_violating", "spearman_severity"]
+    s = seed_summary(raw, ["dataset", "generator"], metrics, decimals=6)
+    datasets = [d for d in DATASETS if d in set(s["dataset"])]
+    generators = [g for g in GENERATORS if g in set(s["generator"])]
+    rows = []
+    for generator in generators:
+        row = [label(GENERATORS, generator)]
+        for dataset in datasets:
+            hit = s[(s["dataset"] == dataset) & (s["generator"] == generator)]
+            row += [cell(hit.iloc[0], m) if len(hit) else "--" for m in metrics]
+        rows.append(row)
+    header = ["Generator"] + [
+        "Violating",
+        "HIF recall",
+        stack("Spearman", "(size)"),
+    ] * len(datasets)
+    spans = [("", 1)] + [(label(DATASETS, d), len(metrics)) for d in datasets]
+    return tabular(header, rows, "l" + "c" * len(metrics) * len(datasets), None, spans)
 
 
 def table_identity_layers(out: Path) -> str | None:
@@ -1256,7 +1289,7 @@ LEAKAGE_FREE = [("census_acs", "household_income", g) for g in ("ctgan", "vine")
 TABLES: dict[str, Callable[[Path], str | None]] = {
     "architecture": table_architecture,
     "architecture_layers": table_layers,
-    "identity_hif": lambda o: table_identity(o, ["HIF", "Long et al. rules"]),
+    "identity_hif": table_identity_hif,
     # every method, one table per dataset (a single one exceeds a page)
     "identity_all_online_purchases": lambda o: table_identity(
         o, datasets=["online_purchases"]

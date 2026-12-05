@@ -2,7 +2,7 @@
 \toprule
 Method & Recall & \begin{tabular}[b]{@{}c@{}}Flags \\ (satisfying)\end{tabular} & Precision & ROC-AUC & \begin{tabular}[b]{@{}c@{}}Spearman \\ (size)\end{tabular} \\
 \midrule
-\multicolumn{6}{@{}l}{\emph{Online Purchases, Gaussian copula}: violating rows 0.868 $\pm$ 0.004} \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, Gaussian copula}: violating records 0.868 $\pm$ 0.004} \\
 HIF & 0.544 $\pm$ 0.067 & 0.064 $\pm$ 0.019 & 0.983 $\pm$ 0.005 & 0.862 $\pm$ 0.008 & 0.311 $\pm$ 0.030 \\
 FRaC & 0.051 $\pm$ 0.025 & 0.038 $\pm$ 0.016 & 0.918 $\pm$ 0.042 & 0.556 $\pm$ 0.046 & 0.234 $\pm$ 0.025 \\
 ALSO & 0.273 $\pm$ 0.048 & 0.591 $\pm$ 0.216 & 0.805 $\pm$ 0.056 & 0.222 $\pm$ 0.040 & 0.134 $\pm$ 0.023 \\
@@ -13,7 +13,7 @@ Gaussian mixture & 0.132 $\pm$ 0.029 & 0.057 $\pm$ 0.016 & 0.937 $\pm$ 0.012 & 0
 Isolation Forest & 0.137 $\pm$ 0.026 & 0.014 $\pm$ 0.006 & 0.987 $\pm$ 0.006 & 0.659 $\pm$ 0.013 & $-$0.143 $\pm$ 0.036 \\
 LOF & 0.036 $\pm$ 0.012 & 0.034 $\pm$ 0.010 & 0.878 $\pm$ 0.039 & 0.612 $\pm$ 0.007 & 0.079 $\pm$ 0.020 \\
 \midrule
-\multicolumn{6}{@{}l}{\emph{Online Purchases, Vine copula}: violating rows 0.998 $\pm$ 0.001} \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, Vine copula}: violating records 0.998 $\pm$ 0.001} \\
 HIF & 0.269 $\pm$ 0.050 & 0.067 $\pm$ 0.067 & 0.998 $\pm$ 0.002 & 0.681 $\pm$ 0.053 & 0.388 $\pm$ 0.015 \\
 FRaC & 0.023 $\pm$ 0.009 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.557 $\pm$ 0.074 & 0.400 $\pm$ 0.015 \\
 ALSO & 0.074 $\pm$ 0.015 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.543 $\pm$ 0.107 & 0.358 $\pm$ 0.025 \\
@@ -24,7 +24,7 @@ Gaussian mixture & 0.047 $\pm$ 0.007 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0
 Isolation Forest & 0.037 $\pm$ 0.008 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.490 $\pm$ 0.179 & 0.221 $\pm$ 0.034 \\
 LOF & 0.028 $\pm$ 0.013 & 0.000 $\pm$ 0.000 & 1.000 $\pm$ 0.000 & 0.672 $\pm$ 0.078 & 0.015 $\pm$ 0.018 \\
 \midrule
-\multicolumn{6}{@{}l}{\emph{Online Purchases, CTGAN}: violating rows 1.000 $\pm$ 0.000} \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, CTGAN}: violating records 1.000 $\pm$ 0.000} \\
 HIF & 0.866 $\pm$ 0.048 & -- & 1.000 $\pm$ 0.000 & -- & 0.013 $\pm$ 0.041 \\
 FRaC & 0.521 $\pm$ 0.144 & -- & 1.000 $\pm$ 0.000 & -- & 0.295 $\pm$ 0.075 \\
 ALSO & 0.382 $\pm$ 0.048 & -- & 1.000 $\pm$ 0.000 & -- & 0.006 $\pm$ 0.038 \\
@@ -35,7 +35,7 @@ Gaussian mixture & 0.670 $\pm$ 0.072 & -- & 1.000 $\pm$ 0.000 & -- & 0.334 $\pm$
 Isolation Forest & 0.038 $\pm$ 0.013 & -- & 1.000 $\pm$ 0.000 & -- & 0.146 $\pm$ 0.011 \\
 LOF & 0.035 $\pm$ 0.018 & -- & 1.000 $\pm$ 0.000 & -- & 0.067 $\pm$ 0.017 \\
 \midrule
-\multicolumn{6}{@{}l}{\emph{Online Purchases, TVAE}: violating rows 1.000 $\pm$ 0.000} \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, TVAE}: violating records 1.000 $\pm$ 0.000} \\
 HIF & 0.585 $\pm$ 0.087 & -- & 1.000 $\pm$ 0.000 & -- & 0.397 $\pm$ 0.025 \\
 FRaC & 0.088 $\pm$ 0.034 & -- & 1.000 $\pm$ 0.000 & -- & 0.588 $\pm$ 0.035 \\
 ALSO & 0.129 $\pm$ 0.017 & -- & 1.000 $\pm$ 0.000 & -- & 0.412 $\pm$ 0.022 \\
@@ -46,7 +46,7 @@ Gaussian mixture & 0.146 $\pm$ 0.035 & -- & 1.000 $\pm$ 0.000 & -- & 0.650 $\pm$
 Isolation Forest & 0.002 $\pm$ 0.001 & -- & 1.000 $\pm$ 0.000 & -- & 0.260 $\pm$ 0.040 \\
 LOF & 0.003 $\pm$ 0.003 & -- & 1.000 $\pm$ 0.000 & -- & 0.128 $\pm$ 0.044 \\
 \midrule
-\multicolumn{6}{@{}l}{\emph{Online Purchases, TabDDPM}: violating rows 0.959 $\pm$ 0.008} \\
+\multicolumn{6}{@{}l}{\emph{Online Purchases, TabDDPM}: violating records 0.959 $\pm$ 0.008} \\
 HIF & 0.103 $\pm$ 0.021 & 0.671 $\pm$ 0.083 & 0.771 $\pm$ 0.044 & 0.080 $\pm$ 0.014 & 0.304 $\pm$ 0.033 \\
 FRaC & 0.098 $\pm$ 0.015 & 0.773 $\pm$ 0.092 & 0.756 $\pm$ 0.033 & 0.098 $\pm$ 0.016 & 0.370 $\pm$ 0.047 \\
 ALSO & 0.117 $\pm$ 0.017 & 0.851 $\pm$ 0.050 & 0.761 $\pm$ 0.038 & 0.089 $\pm$ 0.011 & 0.319 $\pm$ 0.050 \\
