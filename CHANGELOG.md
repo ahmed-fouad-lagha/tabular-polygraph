@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-05)
 
 ### HIF method
 - Leave-one-out calibration p-values are computed from integer counts, so a
