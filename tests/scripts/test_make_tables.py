@@ -221,6 +221,47 @@ def test_genuine_flags_shares_of_hif_layers(tmp_path):
     assert f"HIF flags from Rules & {mt.fmt(0.125, 0.125)} \\\\" in tex
 
 
+def test_target_sweep_one_row_per_target_with_hub_seeds(tmp_path):
+    (tmp_path / "leakage_free").mkdir()
+    pd.DataFrame(
+        [
+            {
+                "dataset": "census_acs",
+                "generator": "ctgan",
+                "seed": seed,
+                "target": "tenure",
+                "target_is_hub": seed == 1,  # a hub in one seed of two
+                "retention_pct": 5.0,
+                "f1_full": 0.4,
+                "f1_hif": 0.5,
+            }
+            for seed in (1, 2)
+        ]
+    ).to_csv(tmp_path / "leakage_free" / "leakage_free_target_sweep_raw.csv")
+    tex = mt.table_target_sweep(tmp_path)
+    _check_shape(tex)
+    assert tex.count("tenure") == 1
+    assert "Census ACS & CTGAN & tenure & 1/2 &" in tex
+
+
+def test_threshold_retention_is_already_a_percentage(tmp_path):
+    pd.DataFrame(
+        [
+            {
+                "seed": s,
+                "target_frr": 0.05,
+                "retention": 4.5,
+                "full_f1": 0.4,
+                "filtered_f1": 0.8,
+            }
+            for s in (1, 2)
+        ]
+    ).to_csv(tmp_path / "threshold_utility_sensitivity_raw.csv")
+    tex = mt.table_threshold(tmp_path)
+    _check_shape(tex)
+    assert "0.05 & 4.5 $\\pm$ 0.0 &" in tex
+
+
 # --------------------------------------------------------------------------
 # missing and malformed inputs
 

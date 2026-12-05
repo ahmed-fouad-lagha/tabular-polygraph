@@ -766,37 +766,44 @@ def table_label_noise(out: Path) -> str | None:
 
 
 def table_target_sweep(out: Path) -> str | None:
-    """Utility change per target column (script 20)."""
+    """Utility change per target column (script 20).  Whether the target is a
+    hub can differ between seeds, so the table gives the share of seeds in
+    which it was one."""
     raw = read(out / "leakage_free" / "leakage_free_target_sweep_raw.csv")
     if raw is None:
         return None
-    d = paired(
-        raw,
-        ["dataset", "generator", "target", "target_is_hub"],
-        "f1_hif",
-        "f1_full",
-        "d",
+    keys = ["dataset", "generator", "target"]
+    d = paired(raw, keys, "f1_hif", "f1_full", "d")
+    ret = seed_summary(raw, keys, ["retention_pct"], decimals=6)
+    hub = raw.groupby(keys, as_index=False).agg(
+        hub_seeds=("target_is_hub", "sum"), seeds=("target_is_hub", "size")
     )
-    ret = seed_summary(
-        raw, ["dataset", "generator", "target"], ["retention_pct"], decimals=6
-    )
-    s = d.merge(ret, on=["dataset", "generator", "target"])
-    s = ordered(s, "generator", GENERATORS)
+    s = d.merge(ret, on=keys).merge(hub, on=keys)
+    s = ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+    s["group"] = s["dataset"] + "/" + s["generator"]
 
     def row(r, first):
         return [
+            label(DATASETS, r["dataset"]) if first else "",
             label(GENERATORS, r["generator"]) if first else "",
             r["target"].replace("_", r"\_"),
-            "yes" if bool(r["target_is_hub"]) else "no",
+            f"{int(r['hub_seeds'])}/{int(r['seeds'])}",
             cell(r, "retention_pct", digits=1),
             delta_cell(r, "d"),
         ]
 
-    rows, breaks = grouped_rows(s, "generator", row)
+    rows, breaks = grouped_rows(s, "group", row)
     return tabular(
-        ["Generator", "Target", "Hub", r"Retention (\%)", r"$\Delta$F1 vs unfiltered"],
+        [
+            "Dataset",
+            "Generator",
+            "Target",
+            stack("Hub", "(seeds)"),
+            r"Retention (\%)",
+            r"$\Delta$F1 vs unfiltered",
+        ],
         rows,
-        "llccc",
+        "lllccc",
         breaks,
     )
 
@@ -854,7 +861,7 @@ def table_threshold(out: Path) -> str | None:
     rows = [
         [
             f"{r['target_frr']:.2f}",
-            cell(r, "retention", digits=1, scale=100),
+            cell(r, "retention", digits=1),  # script 10 stores a percentage
             cell(r, "filtered_f1"),
             delta_cell(d.loc[r["target_frr"]], "d"),
         ]
