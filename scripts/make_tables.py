@@ -98,9 +98,18 @@ def _finite(*values) -> bool:
 
 
 def num(value: float, digits: int = DECIMALS, sign: bool = False) -> str:
-    """``value`` rounded, with a typeset minus sign and no negative zero."""
+    """``value`` rounded, with a typeset minus sign.
+
+    Unsigned values never show a negative zero. Signed values (differences
+    and their interval bounds) keep the sign of the unrounded value, so an
+    interval such as [-0.0078, -0.0002] reads ``[-0.008, -0.000]`` and is
+    not mistaken for one that contains zero.
+    """
+    negative = float(value) < 0
     value = round(float(value), digits) + 0.0  # -0.0 + 0.0 == 0.0
-    text = f"{value:{'+' if sign else ''}.{digits}f}"
+    text = f"{abs(value) if sign else value:.{digits}f}"
+    if sign:
+        return ("$-$" if negative else "+") + text
     return "$-$" + text[1:] if text.startswith("-") else text
 
 

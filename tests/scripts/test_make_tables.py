@@ -43,7 +43,14 @@ def _check_shape(tex: str) -> None:
 def test_num_uses_a_minus_sign_and_no_negative_zero():
     assert mt.num(-0.0361) == "$-$0.036"
     assert mt.num(-0.0001) == "0.000"
-    assert mt.num(-0.0001, sign=True) == "+0.000"
+    assert mt.num(0.0, sign=True) == "+0.000"
+
+
+def test_signed_values_keep_their_sign_when_they_round_to_zero():
+    # an interval that excludes zero must not print as one that touches it
+    assert mt.num(-0.0002, sign=True) == "$-$0.000"
+    assert mt.num(0.0001, sign=True) == "+0.000"
+    assert mt.fmt_delta(-0.004, -0.0078, -0.0002) == "$-$0.004 [$-$0.008, $-$0.000]"
     assert mt.num(0.0361, sign=True) == "+0.036"
     assert mt.num(12.345, digits=1) == "12.3"
 
