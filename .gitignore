@@ -41,6 +41,7 @@ output.json
 output.parquet
 synthetic_*.csv
 real_*.csv
+!outputs/real_data_reference*.csv
 *_synthetic.csv
 *_sample.csv
 
