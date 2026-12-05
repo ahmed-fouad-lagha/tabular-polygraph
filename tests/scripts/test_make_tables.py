@@ -262,6 +262,25 @@ def test_threshold_retention_is_already_a_percentage(tmp_path):
     assert "0.05 & 4.5 $\\pm$ 0.0 &" in tex
 
 
+def test_sample_complexity_one_row_per_dataset(tmp_path):
+    pd.DataFrame(
+        [
+            {
+                "dataset": "adult",
+                "n_rows": 2000,
+                "median_n_cell": 215.5,
+                "min_n_cell": 1.0,
+                "median_eps_cell": 0.2581,
+                "worst_eps_cell": 1.0,
+                "eps_joint": 0.1489,
+            },
+        ]
+    ).to_csv(tmp_path / "sample_complexity_bounds.csv", index=False)
+    tex = mt.table_sample_complexity(tmp_path)
+    _check_shape(tex)
+    assert "Adult & 2,000 & 215.5 & 1 & 0.258 & 1.000 & 0.149 \\\\" in tex
+
+
 # --------------------------------------------------------------------------
 # missing and malformed inputs
 

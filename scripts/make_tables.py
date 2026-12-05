@@ -1161,6 +1161,39 @@ def table_scalability(out: Path) -> str | None:
     )
 
 
+def table_sample_complexity(out: Path) -> str | None:
+    """Detectability floors at HIF's hub-conditioned sample sizes (script 11)."""
+    s = read(out / "sample_complexity_bounds.csv")
+    if s is None:
+        return None
+    s = ordered(s, "dataset", DATASETS)
+    rows = [
+        [
+            label(DATASETS, r["dataset"]),
+            f"{int(r['n_rows']):,}",
+            f"{r['median_n_cell']:g}",
+            f"{int(r['min_n_cell'])}",
+            num(r["median_eps_cell"]),
+            num(r["worst_eps_cell"]),
+            num(r["eps_joint"]),
+        ]
+        for _, r in s.iterrows()
+    ]
+    return tabular(
+        [
+            "Dataset",
+            "Rows",
+            r"Median $n_{\mathrm{cell}}$",
+            r"Min $n_{\mathrm{cell}}$",
+            r"Median $\varepsilon_{\mathrm{cell}}$",
+            r"Worst $\varepsilon_{\mathrm{cell}}$",
+            r"$\varepsilon_{\mathrm{joint}}$",
+        ],
+        rows,
+        "lrrrccc",
+    )
+
+
 def table_multiple_comparisons(out: Path) -> str | None:
     s = read(out / "multiple_comparisons.csv")
     if s is None:
@@ -1246,6 +1279,7 @@ TABLES: dict[str, Callable[[Path], str | None]] = {
     "stock_sdv": table_stock_sdv,
     "scalability": table_scalability,
     "multiple_comparisons": table_multiple_comparisons,
+    "sample_complexity": table_sample_complexity,
 }
 
 
