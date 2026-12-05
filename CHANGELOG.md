@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.1 (2026-12-05)
+
+### Scripts
+- `scripts/make_figures.py` draws four more figures of the results, from the
+  same per-seed summaries as the tables: ROC-AUC of every detector per error
+  type (`detection.pdf`), the share of each generator's records each HIF layer
+  rejects (`layer_rejections.pdf`), the false-rejection rate and ROC-AUC per
+  aggregator against the number of columns (`dimensionality.pdf`), and the
+  change in macro-F1 from filtering with its 95% interval for every generator
+  and dataset (`filtering_effects.pdf`).  Experiment outputs are unchanged.
+
 ## 2.0.0 (2026-12-05)
 
 ### HIF method
