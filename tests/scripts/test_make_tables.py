@@ -172,6 +172,37 @@ def test_identity_layers_count_a_missing_layer_as_zero(tmp_path):
     assert f"Credit & CTGAN & {' & '.join(expected)} \\\\" in tex
 
 
+def test_identity_hif_has_one_row_per_generator_and_a_column_group_per_dataset(
+    tmp_path,
+):
+    rows = []
+    for dataset in ("online_purchases", "supermarket_sales"):
+        for generator in ("gaussian", "ctgan"):
+            for seed, recall in ((1, 0.4), (2, 0.6)):
+                for method in ("HIF", "Long et al. rules"):
+                    rows.append(
+                        {
+                            "dataset": dataset,
+                            "generator": generator,
+                            "seed": seed,
+                            "method": method,
+                            "violation_rate": 0.9,
+                            "recall_violating": recall if method == "HIF" else 1.0,
+                            "spearman_severity": 0.3,
+                        }
+                    )
+    pd.DataFrame(rows).to_csv(tmp_path / "identity_verification_raw.csv", index=False)
+    tex = mt.table_identity_hif(tmp_path)
+    _check_shape(tex)
+    assert "\\multicolumn{3}{c}{Online Purchases}" in tex
+    assert "\\multicolumn{3}{c}{Supermarket Sales}" in tex
+    cells = [mt.fmt(0.9, 0.0), mt.fmt(0.5, 0.1), mt.fmt(0.3, 0.0)] * 2
+    assert f"CTGAN & {' & '.join(cells)} \\\\" in tex
+    # HIF only: the rule checks' recall of 1 never appears
+    assert mt.fmt(1.0, 0.0) not in tex
+    assert tex.count("\\\\\n") == 2 + 2  # span line, header, two generators
+
+
 def test_leakage_free_differences_are_paired_per_seed(tmp_path):
     d = tmp_path / "leakage_free"
     d.mkdir()
