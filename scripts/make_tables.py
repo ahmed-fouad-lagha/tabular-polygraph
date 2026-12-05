@@ -1095,6 +1095,45 @@ def table_rule_check(out: Path) -> str | None:
     return tabular(header, rows, "lccccc")
 
 
+def _median_range(values: pd.Series, digits: int) -> str:
+    """Median with [min, max] of one per-rule statistic."""
+    lo, mid, hi = (
+        num(v, digits) for v in (values.min(), values.median(), values.max())
+    )
+    return f"{mid} [{lo}, {hi}]"
+
+
+def table_rule_stats(out: Path) -> str | None:
+    """Per-rule statistics of the mined rules, summarised per dataset over
+    rules and seeds (script 23): support on the mining rows, matches and
+    smoothed confidence on the withheld rows."""
+    d = read(out / "rule_calibration_rules.csv")
+    if d is None:
+        return None
+    rows = []
+    for dataset in [k for k in DATASETS if k in set(d["dataset"])]:
+        g = d[d["dataset"] == dataset]
+        rows.append(
+            [
+                label(DATASETS, dataset),
+                str(len(g)),
+                _median_range(g["support"], 3),
+                _median_range(g["holdout_matches"], 0),
+                _median_range(g["holdout_confidence"], 2),
+                num((g["holdout_confidence"] < 1).mean(), 2),
+            ]
+        )
+    header = [
+        "Dataset",
+        "Rules",
+        "Support",
+        stack("Held-out", "matches"),
+        stack("Held-out", "confidence"),
+        stack("Held-out", "$c < 1$"),
+    ]
+    return tabular(header, rows, "lccccc")
+
+
 def table_hyperparameters(out: Path, dataset: str) -> str | None:
     """HIF's sensitivity to its hyperparameters (script 07)."""
     raw = read(out / f"hyperparameter_sensitivity_{dataset}_raw.csv")
@@ -1330,6 +1369,7 @@ TABLES: dict[str, Callable[[Path], str | None]] = {
     "rule_calibration": table_rules,
     "rule_detection": table_rule_detection,
     "rule_check": table_rule_check,
+    "rule_stats": table_rule_stats,
     "hyperparameters_census_acs": lambda o: table_hyperparameters(o, "census_acs"),
     "hyperparameters_adult": lambda o: table_hyperparameters(o, "adult"),
     "convergence": table_convergence,
