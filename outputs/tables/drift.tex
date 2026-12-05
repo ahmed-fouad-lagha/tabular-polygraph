@@ -1,0 +1,35 @@
+\begin{tabular}{@{}lllcccc@{}}
+\toprule
+Dataset & Attribute & Generator & \begin{tabular}[b]{@{}c@{}}Retention \\ (\%)\end{tabular} & \begin{tabular}[b]{@{}c@{}}Largest \\ shift (pp)\end{tabular} & \begin{tabular}[b]{@{}c@{}}Random \\ filter (pp)\end{tabular} & \begin{tabular}[b]{@{}c@{}}FRR gap \\ (genuine)\end{tabular} \\
+\midrule
+Adult & race & Gaussian copula & 82.1 $\pm$ 0.9 & 0.5 $\pm$ 0.2 & 0.3 $\pm$ 0.0 & 0.032 $\pm$ 0.014 \\
+ &  & Vine copula & 75.4 $\pm$ 1.9 & 0.5 $\pm$ 0.1 & 0.4 $\pm$ 0.0 &  \\
+ &  & CTGAN & 65.7 $\pm$ 1.7 & 0.8 $\pm$ 0.2 & 0.5 $\pm$ 0.0 &  \\
+ &  & TVAE & 99.0 $\pm$ 0.2 & 0.0 $\pm$ 0.0 & 0.0 $\pm$ 0.0 &  \\
+ &  & TabDDPM & 98.5 $\pm$ 0.2 & 0.1 $\pm$ 0.0 & 0.1 $\pm$ 0.0 &  \\
+\midrule
+ & sex & Gaussian copula & 82.1 $\pm$ 0.9 & 2.2 $\pm$ 0.4 & 0.4 $\pm$ 0.0 & 0.029 $\pm$ 0.009 \\
+ &  & Vine copula & 75.4 $\pm$ 1.9 & 0.6 $\pm$ 0.2 & 0.5 $\pm$ 0.0 &  \\
+ &  & CTGAN & 65.7 $\pm$ 1.7 & 0.8 $\pm$ 0.3 & 0.7 $\pm$ 0.1 &  \\
+ &  & TVAE & 99.0 $\pm$ 0.2 & 0.1 $\pm$ 0.0 & 0.1 $\pm$ 0.0 &  \\
+ &  & TabDDPM & 98.5 $\pm$ 0.2 & 0.2 $\pm$ 0.1 & 0.1 $\pm$ 0.0 &  \\
+\midrule
+Credit & age & Gaussian copula & 76.1 $\pm$ 1.2 & 0.7 $\pm$ 0.2 & 0.5 $\pm$ 0.0 & 0.028 $\pm$ 0.007 \\
+ &  & Vine copula & 76.7 $\pm$ 3.2 & 0.8 $\pm$ 0.1 & 0.5 $\pm$ 0.1 &  \\
+ &  & CTGAN & 24.1 $\pm$ 4.4 & 2.6 $\pm$ 0.9 & 1.7 $\pm$ 0.2 &  \\
+ &  & TVAE & 79.8 $\pm$ 3.1 & 1.5 $\pm$ 0.4 & 0.5 $\pm$ 0.1 &  \\
+ &  & TabDDPM & 72.8 $\pm$ 3.1 & 8.6 $\pm$ 1.8 & 0.5 $\pm$ 0.0 &  \\
+\midrule
+ & marriage & Gaussian copula & 76.1 $\pm$ 1.2 & 0.5 $\pm$ 0.2 & 0.6 $\pm$ 0.1 & 0.010 $\pm$ 0.003 \\
+ &  & Vine copula & 76.7 $\pm$ 3.2 & 0.4 $\pm$ 0.1 & 0.5 $\pm$ 0.1 &  \\
+ &  & CTGAN & 24.1 $\pm$ 4.4 & 2.1 $\pm$ 0.6 & 1.5 $\pm$ 0.3 &  \\
+ &  & TVAE & 79.8 $\pm$ 3.1 & 0.9 $\pm$ 0.4 & 0.4 $\pm$ 0.1 &  \\
+ &  & TabDDPM & 72.8 $\pm$ 3.1 & 5.9 $\pm$ 1.8 & 0.5 $\pm$ 0.1 &  \\
+\midrule
+ & sex & Gaussian copula & 76.1 $\pm$ 1.2 & 0.6 $\pm$ 0.4 & 0.4 $\pm$ 0.0 & 0.012 $\pm$ 0.004 \\
+ &  & Vine copula & 76.7 $\pm$ 3.2 & 0.4 $\pm$ 0.1 & 0.5 $\pm$ 0.1 &  \\
+ &  & CTGAN & 24.1 $\pm$ 4.4 & 1.7 $\pm$ 0.6 & 1.5 $\pm$ 0.3 &  \\
+ &  & TVAE & 79.8 $\pm$ 3.1 & 0.8 $\pm$ 0.2 & 0.3 $\pm$ 0.1 &  \\
+ &  & TabDDPM & 72.8 $\pm$ 3.1 & 6.7 $\pm$ 2.3 & 0.5 $\pm$ 0.1 &  \\
+\bottomrule
+\end{tabular}
