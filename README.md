@@ -261,8 +261,8 @@ Each script in `scripts/` writes its results to `outputs/` (described in
 [`outputs/README.md`](outputs/README.md)) and its log to `logs/`. Generated
 synthetic cohorts are cached in `data/synthetic_cache/`, so each generator is
 trained once per dataset and seed. TabDDPM dominates the running time; a GPU
-is strongly recommended. The last step writes LaTeX tables of all results to
-`outputs/tables/`.
+is strongly recommended. The last steps write LaTeX tables and figures of the
+results to `outputs/tables/` and `outputs/figures/`.
 
 ## Development
 

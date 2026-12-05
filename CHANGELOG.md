@@ -221,6 +221,9 @@
   t-interval).  A table whose inputs are missing is skipped; one with a
   malformed input is reported and the script exits with status 1, after
   writing the others.
+- `scripts/make_figures.py` draws the figures of the results to
+  `outputs/figures/` (marginal fidelity against HIF pass rate per generator
+  and dataset); it runs after the tables.
 - Hyperparameter sensitivity (07) also runs on Adult.  On Census ACS the only
   categorical column is `state` (the others are area-level rates), so the
   corruption is near-invisible and recall cannot move; on Adult it is
