@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.2 (2026-12-05)
+
+### Scripts
+- `make_tables.py`: the identity table of every method is written per dataset
+  (`identity_all_online_purchases.tex`, `identity_all_supermarket_sales.tex`;
+  a single table exceeded a page), and the cross-architecture table adds the
+  HIF pass rate of the real training records next to that of held-out ones.
+  Experiment outputs are unchanged.
+
 ## 2.0.1 (2026-12-05)
 
 ### Scripts
