@@ -1,0 +1,3 @@
+dataset,generator,train_records,audit_records,fit_seconds,score_seconds_mean,score_seconds_sd,seconds_per_10k
+census_acs,gaussian,2000,10000,17.059,0.838,0.1,0.8382
+census_acs,gaussian,2000,100000,17.059,8.348,0.684,0.8348

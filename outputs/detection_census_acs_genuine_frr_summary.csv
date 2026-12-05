@@ -1,0 +1,10 @@
+method,frr_mean,frr_sem,frr_ci_low,frr_ci_high
+HIF,0.0495,0.0058,0.0333,0.0657
+IsolationForest,0.0535,0.0055,0.0382,0.0688
+LOF,0.047,0.0098,0.0199,0.0741
+GMM,0.054,0.0124,0.0195,0.0885
+FRaC,0.0475,0.0097,0.0207,0.0743
+ALSO,0.0415,0.0045,0.029,0.054
+Data-SUITE (uncertainty),0.044,0.0111,0.0132,0.0748
+Data-SUITE (inconsistency),0.0455,0.0038,0.0349,0.0561
+Long et al. rules,0.0,0.0,0.0,0.0
