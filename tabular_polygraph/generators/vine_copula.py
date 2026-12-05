@@ -5,7 +5,7 @@ Vine (Pair) Copula generator for cross-sectional data.
 
 Improves on Gaussian Copula in two key ways:
 1. Each column pair gets its own copula family (Clayton, Gumbel, Frank, Joe, Gaussian)
-   chosen by AIC — capturing asymmetric dependence structures
+   chosen by BIC (the pyvinecopulib default) — capturing asymmetric dependence structures
 2. Tail dependence: Clayton captures lower tail dependence (joint crashes),
    Gumbel captures upper tail dependence (joint booms)
 
