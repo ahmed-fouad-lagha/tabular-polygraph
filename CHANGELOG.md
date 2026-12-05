@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.3 (2026-12-05)
+
+### Scripts
+- `make_tables.py`: signed differences and their interval bounds keep their
+  sign when they round to zero, so an interval such as [-0.0078, -0.0002]
+  is printed as [-0.008, -0.000] rather than [-0.008, +0.000], which read as
+  touching zero.  Five cells change in `leakage_free.tex`,
+  `target_sweep.tex` and `ablation_utility_gaussian_copula.tex`.
+  Experiment outputs are unchanged.
+
 ## 2.0.2 (2026-12-05)
 
 ### Scripts
