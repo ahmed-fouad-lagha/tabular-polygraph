@@ -723,7 +723,10 @@ def table_ablation_utility(out: Path, dataset: str, generator: str) -> str | Non
 
 def table_leakage_free(out: Path, configs: list[tuple[str, str, str]]) -> str | None:
     """Leakage-free utility (script 19): HIF and rule filters against the
-    unfiltered cohort, a random filter of the same size and real training."""
+    unfiltered cohort and a random filter of the same size.  The model trained
+    on the real training records is given once, above the generator blocks,
+    when it is the same for every block (the same dataset, target and seeds),
+    and in each block otherwise."""
     header = [
         "Training data",
         stack("Retention", r"(\%)"),
@@ -731,7 +734,7 @@ def table_leakage_free(out: Path, configs: list[tuple[str, str, str]]) -> str | 
         stack(r"$\Delta$F1 vs", "unfiltered"),
         stack(r"$\Delta$F1 vs", "random"),
     ]
-    rows, breaks = [], []
+    blocks, reals = [], []
     for dataset, target, generator in configs:
         raw = read(
             out
@@ -742,22 +745,14 @@ def table_leakage_free(out: Path, configs: list[tuple[str, str, str]]) -> str | 
             continue
         one = raw.assign(_g=0)
         base = seed_summary(one, ["_g"], ["f1_real", "f1_full"], decimals=6).iloc[0]
-        breaks.append(len(rows))
-        rows.append(
-            group_header(f"\\emph{{{label(GENERATORS, generator)}}}", len(header))
-        )
-        rows.append(["Real (reference)", "--", cell(base, "f1_real"), "--", "--"])
-        rows.append(
-            ["Synthetic, unfiltered", "100.0", cell(base, "f1_full"), "--", "--"]
-        )
+        real = ["Real training records", "--", cell(base, "f1_real"), "--", "--"]
+        rows = [
+            group_header(f"\\emph{{{label(GENERATORS, generator)}}}", len(header)),
+            ["Unfiltered", "100.0", cell(base, "f1_full"), "--", "--"],
+        ]
         for name, f1, rand, ret in (
-            ("Synthetic, HIF", "f1_hif", "f1_random_hif", "retention_hif_pct"),
-            (
-                "Synthetic, mined rules",
-                "f1_rules",
-                "f1_random_rules",
-                "retention_rules_pct",
-            ),
+            ("HIF filter", "f1_hif", "f1_random_hif", "retention_hif_pct"),
+            ("Mined-rule filter", "f1_rules", "f1_random_rules", "retention_rules_pct"),
         ):
             s = seed_summary(one, ["_g"], [ret, f1], decimals=6).iloc[0]
             vs_full = paired(one, ["_g"], f1, "f1_full", "d").iloc[0]
@@ -771,51 +766,54 @@ def table_leakage_free(out: Path, configs: list[tuple[str, str, str]]) -> str | 
                     delta_cell(vs_random, "d"),
                 ]
             )
-    if not rows:
+        blocks.append(rows)
+        reals.append(real)
+    if not blocks:
         return None
+    shared = all(r == reals[0] for r in reals)
+    rows, breaks = ([reals[0]] if shared else []), []
+    for real, block in zip(reals, blocks, strict=True):
+        breaks.append(len(rows))
+        rows += block if shared else [block[0], real, *block[1:]]
     return tabular(header, rows, "lcccc", breaks)
 
 
 def table_label_noise(out: Path) -> str | None:
-    """HIF against a label-noise filter (script 22)."""
+    """A label-noise filter (script 22) against the unfiltered cohort and
+    against HIF, paired per seed; the unfiltered and HIF results themselves
+    are in ``leakage_free``."""
     raw = read(out / "leakage_free" / "leakage_free_label_noise_raw.csv")
     if raw is None:
         return None
     header = [
-        "Training data",
+        "Generator",
         stack("Retention", r"(\%)"),
         "F1",
         stack(r"$\Delta$F1 vs", "unfiltered"),
         stack(r"$\Delta$F1 vs", "HIF"),
     ]
-    rows, breaks = [], []
+    several = raw["dataset"].nunique() > 1
+    rows = []
     for (dataset, generator), g in raw.groupby(["dataset", "generator"], sort=False):
         g = g.assign(_g=0)
-        breaks.append(len(rows))
+        name = label(GENERATORS, generator)
+        if several:
+            name = f"{label(DATASETS, dataset)}, {name}"
+        f1, ret = "f1_label_model", "retention_label_model_pct"
+        s = seed_summary(g, ["_g"], [ret, f1], decimals=6).iloc[0]
+        vs_full = paired(g, ["_g"], f1, "f1_full", "d").iloc[0]
+        both = g.dropna(subset=["f1_hif", f1])
+        vs_hif = paired(both, ["_g"], f1, "f1_hif", "d").iloc[0]
         rows.append(
-            group_header(
-                f"\\emph{{{label(DATASETS, dataset)}, {label(GENERATORS, generator)}}}",
-                len(header),
-            )
+            [
+                name,
+                cell(s, ret, digits=1),
+                cell(s, f1),
+                delta_cell(vs_full, "d"),
+                delta_cell(vs_hif, "d"),
+            ]
         )
-        base = seed_summary(g, ["_g"], ["f1_full"], decimals=6).iloc[0]
-        rows.append(["Unfiltered", "100.0", cell(base, "f1_full"), "--", "--"])
-        for name, f1, ret in (
-            ("HIF", "f1_hif", "retention_hif_pct"),
-            ("Label-noise filter", "f1_label_model", "retention_label_model_pct"),
-        ):
-            s = seed_summary(g, ["_g"], [ret, f1], decimals=6).iloc[0]
-            d = paired(g, ["_g"], f1, "f1_full", "d").iloc[0]
-            vs_hif = "--"
-            if f1 != "f1_hif":
-                both = g.dropna(subset=["f1_hif", f1])
-                vs_hif = delta_cell(
-                    paired(both, ["_g"], f1, "f1_hif", "d").iloc[0], "d"
-                )
-            rows.append(
-                [name, cell(s, ret, digits=1), cell(s, f1), delta_cell(d, "d"), vs_hif]
-            )
-    return tabular(header, rows, "lcccc", breaks)
+    return tabular(header, rows, "lcccc")
 
 
 def table_target_sweep(out: Path) -> str | None:
