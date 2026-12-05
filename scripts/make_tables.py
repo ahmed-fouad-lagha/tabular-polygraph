@@ -548,7 +548,10 @@ def table_genuine_flags(out: Path, datasets: list[str]) -> str | None:
     frr = pd.concat(parts, ignore_index=True)
     present = [d for d in datasets if d in set(frr["dataset"])]
     hif = frr[frr["method"] == "HIF"].copy()
-    total = hif[["hif_flags_lse", "hif_flags_nic", "hif_flags_rules"]].sum(axis=1)
+    # script 05 leaves the count of a layer that flagged nothing empty: it is 0
+    counts = ["hif_flags_lse", "hif_flags_nic", "hif_flags_rules"]
+    hif[counts] = hif[counts].fillna(0)
+    total = hif[counts].sum(axis=1)
     for layer in ("lse", "nic", "rules"):
         hif[f"share_{layer}"] = (hif[f"hif_flags_{layer}"] / total).where(total > 0)
     s = seed_summary(frr, ["dataset", "method"], ["frr"], decimals=6)

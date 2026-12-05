@@ -206,7 +206,7 @@ def test_genuine_flags_shares_of_hif_layers(tmp_path):
                 "frr": 0.06,
                 "hif_flags_lse": 1,
                 "hif_flags_nic": 1,
-                "hif_flags_rules": 0,
+                "hif_flags_rules": None,  # written empty when the layer flagged none
             },
             {"seed": 1, "method": "LOF", "frr": 0.05},
             {"seed": 2, "method": "LOF", "frr": 0.05},
@@ -217,6 +217,8 @@ def test_genuine_flags_shares_of_hif_layers(tmp_path):
     assert "& Census ACS \\\\" in tex and "Online" not in tex  # absent dataset left out
     assert f"HIF & {mt.fmt(0.05, 0.01)} \\\\" in tex
     assert f"HIF flags from LSE & {mt.fmt(0.5, 0.0)} \\\\" in tex
+    # an empty count is 0, so the rules share averages 0.25 and 0, not 0.25 alone
+    assert f"HIF flags from Rules & {mt.fmt(0.125, 0.125)} \\\\" in tex
 
 
 # --------------------------------------------------------------------------
