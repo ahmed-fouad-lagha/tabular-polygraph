@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.6 (2026-12-05)
+
+### Scripts
+- `make_tables.py`: new `rule_stats.tex` summarises the mined rules per
+  dataset from `rule_calibration_rules.csv`: number of rules, support,
+  held-out matches and smoothed held-out confidence (median and range),
+  and the share of rules with held-out confidence below 1.  Experiment
+  outputs are unchanged.
+
 ## 2.0.5 (2026-12-05)
 
 ### Scripts

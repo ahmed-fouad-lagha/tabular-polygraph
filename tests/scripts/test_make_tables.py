@@ -462,3 +462,21 @@ def test_identity_tables_per_dataset(tmp_path):
     online = mt.TABLES["identity_all_online_purchases"](tmp_path)
     assert "Online Purchases, CTGAN" in online and "Supermarket" not in online
     assert mt.table_identity(tmp_path, datasets=["census_acs"]) is None
+
+
+def test_rule_stats_summarise_rules_per_dataset(tmp_path):
+    pd.DataFrame(
+        {
+            "dataset": ["adult"] * 4,
+            "seed": [1, 1, 2, 2],
+            "support": [0.01, 0.02, 0.03, 0.05],
+            "holdout_matches": [0, 2, 4, 10],
+            "holdout_confidence": [1.0, 1.0, 0.8, 0.5],
+        }
+    ).to_csv(tmp_path / "rule_calibration_rules.csv", index=False)
+    tex = mt.table_rule_stats(tmp_path)
+    _check_shape(tex)
+    row = next(x for x in tex.splitlines() if x.startswith("Adult"))
+    assert row == (
+        r"Adult & 4 & 0.025 [0.010, 0.050] & 3 [0, 10] & 0.90 [0.50, 1.00] & 0.50 \\"
+    )
