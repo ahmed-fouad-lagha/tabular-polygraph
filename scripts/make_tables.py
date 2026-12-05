@@ -248,22 +248,24 @@ def table_architecture(out: Path) -> str | None:
     s = seed_summary(raw, ["dataset", "generator"], metrics, decimals=6)
     real = read(out / "real_data_reference_raw.csv")
     if real is not None:
-        held = real[real["split"] == "held_out"].assign(generator="real")
+        # held-out real records give the pass rate expected of genuine data;
+        # the training records HIF was fitted on show what replaying them gives
+        splits = {"held_out": "real", "replay_train": "real_train"}
+        refs = real[real["split"].isin(splits)].assign(
+            generator=lambda f: f["split"].map(splits)
+        )
         s = pd.concat(
             [
                 s,
-                seed_summary(held, ["dataset", "generator"], ["hif_score"], decimals=6),
+                seed_summary(refs, ["dataset", "generator"], ["hif_score"], decimals=6),
             ],
             ignore_index=True,
         )
-    s = ordered(ordered(s, "generator", [*GENERATORS, "real"]), "dataset", DATASETS)
+    real_rows = {"real": "Real (held out)", "real_train": "Real (training)"}
+    s = ordered(ordered(s, "generator", [*GENERATORS, *real_rows]), "dataset", DATASETS)
 
     def row(r, first):
-        name = (
-            "Real (held out)"
-            if r["generator"] == "real"
-            else label(GENERATORS, r["generator"])
-        )
+        name = real_rows.get(r["generator"]) or label(GENERATORS, r["generator"])
         return [
             label(DATASETS, r["dataset"]) if first else "",
             name,
@@ -312,7 +314,9 @@ def table_layers(out: Path) -> str | None:
     )
 
 
-def table_identity(out: Path, methods: list[str] | None = None) -> str | None:
+def table_identity(
+    out: Path, methods: list[str] | None = None, datasets: list[str] | None = None
+) -> str | None:
     """Identity-violating synthetic rows each method flags (script 09); one
     block per dataset and generator, headed by the share of violating rows.
     Spearman: correlation of the score with the size of the violation."""
@@ -321,6 +325,10 @@ def table_identity(out: Path, methods: list[str] | None = None) -> str | None:
         return None
     if methods is not None:
         raw = raw[raw["method"].isin(methods)]
+    if datasets is not None:
+        raw = raw[raw["dataset"].isin(datasets)]
+    if raw.empty:
+        return None
     metrics = [
         "violation_rate",
         "recall_violating",
@@ -1240,7 +1248,13 @@ TABLES: dict[str, Callable[[Path], str | None]] = {
     "architecture": table_architecture,
     "architecture_layers": table_layers,
     "identity_hif": lambda o: table_identity(o, ["HIF", "Long et al. rules"]),
-    "identity_all": table_identity,
+    # every method, one table per dataset (a single one exceeds a page)
+    "identity_all_online_purchases": lambda o: table_identity(
+        o, datasets=["online_purchases"]
+    ),
+    "identity_all_supermarket_sales": lambda o: table_identity(
+        o, datasets=["supermarket_sales"]
+    ),
     "identity_layers": table_identity_layers,
     "detection_census_acs": lambda o: table_detection(o, "census_acs"),
     "detection_online_purchases": lambda o: table_detection(o, "online_purchases"),

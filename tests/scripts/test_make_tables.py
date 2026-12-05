@@ -314,3 +314,55 @@ def test_a_malformed_input_fails_loudly_without_stopping_the_rest(
         "attribution_census_acs",
     } <= set(written)
     assert "detection_census_acs_prauc" not in written and "architecture" not in written
+
+
+def test_architecture_has_held_out_and_training_real_rows(tmp_path):
+    pd.DataFrame(
+        [
+            {
+                "seed": s,
+                "dataset": "adult",
+                "generator": "tvae",
+                "ks_complement": 0.9,
+                "alpha_precision": 0.8,
+                "beta_recall": 0.4,
+                "hif_score": 0.99,
+            }
+            for s in (1, 2)
+        ]
+    ).to_csv(tmp_path / "full_benchmark.csv", index=False)
+    pd.DataFrame(
+        [
+            {"seed": s, "dataset": "adult", "split": split, "hif_score": v}
+            for s in (1, 2)
+            for split, v in (("held_out", 0.957), ("replay_train", 0.990))
+        ]
+    ).to_csv(tmp_path / "real_data_reference_raw.csv", index=False)
+    lines = mt.table_architecture(tmp_path).splitlines()
+    held = next(i for i, x in enumerate(lines) if x.startswith(" & Real (held out)"))
+    assert lines[held + 1].startswith(" & Real (training)")
+    assert "0.990" in lines[held + 1]
+
+
+def test_identity_tables_per_dataset(tmp_path):
+    pd.DataFrame(
+        [
+            {
+                "seed": s,
+                "dataset": d,
+                "generator": "ctgan",
+                "method": "HIF",
+                "violation_rate": 1.0,
+                "recall_violating": 0.9,
+                "flag_rate_satisfying": np.nan,
+                "precision": 1.0,
+                "roc_auc": np.nan,
+                "spearman_severity": 0.1,
+            }
+            for s in (1, 2)
+            for d in ("online_purchases", "supermarket_sales")
+        ]
+    ).to_csv(tmp_path / "identity_verification_raw.csv", index=False)
+    online = mt.TABLES["identity_all_online_purchases"](tmp_path)
+    assert "Online Purchases, CTGAN" in online and "Supermarket" not in online
+    assert mt.table_identity(tmp_path, datasets=["census_acs"]) is None
