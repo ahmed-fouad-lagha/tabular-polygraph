@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.5 (2026-12-05)
+
+### Scripts
+- `make_tables.py`: the utility tables no longer repeat rows.
+  `leakage_free.tex` gives the model trained on the real training records
+  once when it is the same for every generator and names the cohorts
+  plainly (unfiltered, HIF filter, mined-rule filter); `label_noise.tex`
+  has one row per generator for the label-noise filter, against the
+  unfiltered cohort and against HIF.  Experiment outputs are unchanged.
+
 ## 2.0.4 (2026-12-05)
 
 ### Scripts

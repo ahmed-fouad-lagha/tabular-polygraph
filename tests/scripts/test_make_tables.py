@@ -221,10 +221,68 @@ def test_leakage_free_differences_are_paired_per_seed(tmp_path):
     ).to_csv(d / "leakage_free_census_acs_ctgan_household_income_raw.csv", index=False)
     tex = mt.table_leakage_free(tmp_path, [("census_acs", "household_income", "ctgan")])
     _check_shape(tex)
-    hif = next(line for line in tex.splitlines() if line.startswith("Synthetic, HIF"))
+    hif = next(line for line in tex.splitlines() if line.startswith("HIF filter"))
     half = 0.01 / np.sqrt(3) * 4.302653  # t(0.975, 2)
     assert mt.fmt_delta(0.06, 0.06 - half, 0.06 + half) in hif
-    assert "Synthetic, mined rules & 90.0 $\\pm$ 0.0 &" in tex
+    assert "Mined-rule filter & 90.0 $\\pm$ 0.0 &" in tex
+
+
+def test_leakage_free_gives_a_shared_real_reference_once(tmp_path):
+    d = tmp_path / "leakage_free"
+    d.mkdir()
+    for generator in ("ctgan", "vine"):
+        pd.DataFrame(
+            {
+                "seed": [1, 2],
+                "f1_real": [0.9, 0.8],
+                "f1_full": [0.5, 0.6],
+                "f1_hif": [0.6, 0.7],
+                "f1_random_hif": [0.5, 0.6],
+                "retention_hif_pct": 80.0,
+                "f1_rules": [0.5, 0.6],
+                "f1_random_rules": [0.5, 0.6],
+                "retention_rules_pct": 90.0,
+            }
+        ).to_csv(
+            d / f"leakage_free_census_acs_{generator}_household_income_raw.csv",
+            index=False,
+        )
+    configs = [("census_acs", "household_income", g) for g in ("ctgan", "vine")]
+    tex = mt.table_leakage_free(tmp_path, configs)
+    _check_shape(tex)
+    assert tex.count("Real training records") == 1
+    lines = tex.splitlines()
+    assert lines.index(next(x for x in lines if x.startswith("Real"))) < lines.index(
+        next(x for x in lines if "CTGAN" in x)
+    )
+
+
+def test_label_noise_gives_one_row_per_generator(tmp_path):
+    d = tmp_path / "leakage_free"
+    d.mkdir()
+    pd.DataFrame(
+        {
+            "dataset": "census_acs",
+            "generator": ["ctgan"] * 3,
+            "seed": [1, 2, 3],
+            "f1_full": [0.4, 0.5, 0.6],
+            "f1_hif": [0.8, 0.8, 0.8],
+            "retention_hif_pct": 5.0,
+            "f1_label_model": [0.9, 0.9, 0.9],
+            "retention_label_model_pct": 50.0,
+        }
+    ).to_csv(d / "leakage_free_label_noise_raw.csv", index=False)
+    tex = mt.table_label_noise(tmp_path)
+    _check_shape(tex)
+    rows = [x for x in tex.splitlines() if x.startswith("CTGAN")]
+    assert len(rows) == 1
+    assert "Unfiltered" not in tex and "HIF &" not in tex
+    assert (
+        mt.fmt_delta(
+            0.4, 0.4 - 0.1 / np.sqrt(3) * 4.302653, 0.4 + 0.1 / np.sqrt(3) * 4.302653
+        )
+        in rows[0]
+    )
 
 
 def test_genuine_flags_shares_of_hif_layers(tmp_path):
