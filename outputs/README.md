@@ -34,8 +34,9 @@ standard error and 95% t-interval (`_mean`, `_sem`, `_ci_low`, `_ci_high`;
 19-22) have their own 95% t-intervals.
 
 `tables/` holds LaTeX tables of the results, one booktabs `tabular` per file,
-computed from the per-seed files by `scripts/make_tables.py` (the last step of
-`scripts/run_all.sh`; run it alone with `python scripts/make_tables.py`).
+computed from the per-seed files by `scripts/make_tables.py`; `figures/` holds
+the figures of the results, drawn by `scripts/make_figures.py`. Both are the
+last steps of `scripts/run_all.sh` and can be run alone.
 
 Scripts that checkpoint (03, 19-22, 24, 25) resume from the files they find here, so
 a file from another protocol must not be left in place.
