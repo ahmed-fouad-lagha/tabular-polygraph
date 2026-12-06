@@ -37,6 +37,8 @@ def paired_statistics(full: np.ndarray, hif: np.ndarray) -> dict:
         return {
             "n": n,
             "delta": np.nan,
+            "t_stat": np.nan,
+            "df": np.nan,
             "p_ttest": np.nan,
             "p_wilcoxon": np.nan,
             "ci_low": np.nan,
@@ -57,6 +59,8 @@ def paired_statistics(full: np.ndarray, hif: np.ndarray) -> dict:
     return {
         "n": n,
         "delta": diffs.mean(),
+        "t_stat": t_stat,
+        "df": n - 1,
         "p_ttest": p_t,
         "p_wilcoxon": p_w,
         "ci_low": ci_low,
@@ -100,6 +104,8 @@ def main() -> None:
     out = out.round(
         {
             "delta": 3,
+            "t_stat": 3,
+            "df": 0,
             "p_ttest": 4,
             "p_wilcoxon": 4,
             "ci_low": 3,

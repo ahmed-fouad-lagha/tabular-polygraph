@@ -1296,8 +1296,12 @@ def table_multiple_comparisons(out: Path) -> str | None:
             label(DATASETS, r["dataset"]) if first else "",
             label(GENERATORS, r["generator"]),
             fmt_delta(r["delta"], r["ci_low"], r["ci_high"]),
+            f"{r['t_stat']:+.2f} ({int(r['df'])})"
+            if np.isfinite(r["t_stat"])
+            else "--",
             "$<0.0001$" if r["p_ttest"] < 0.0001 else f"{r['p_ttest']:.4f}",
             f"{r['p_wilcoxon']:.4f}" if np.isfinite(r["p_wilcoxon"]) else "--",
+            f"{r['cohens_d']:+.2f}" if np.isfinite(r["cohens_d"]) else "--",
             "yes" if r["sig_bonf"] else "no",
         ]
 
@@ -1307,12 +1311,14 @@ def table_multiple_comparisons(out: Path) -> str | None:
             "Dataset",
             "Generator",
             r"$\Delta$F1 (HIF $-$ unfiltered)",
+            "$t$ (df)",
             "$p$ ($t$)",
             "$p$ (Wilcoxon)",
+            "$d_z$",
             "Bonferroni",
         ],
         rows,
-        "llcccc",
+        "llcccccc",
         breaks,
     )
 

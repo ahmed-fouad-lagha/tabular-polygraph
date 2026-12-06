@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.0.7 (2026-12-06)
+
+### Manuscript and response letter
+- Narrowed the statistical-reporting claims so that full paired inferential
+  reporting is explicitly tied to the 15 generator--dataset utility
+  comparisons; auxiliary filtering comparisons are described separately.
+- Corrected the stock-SDV flag-rate wording to match the unrounded output and
+  clarified that exchangeability is a sampling assumption.
+- Added paired $t$ statistics and degrees of freedom to the multiple-
+  comparisons table and documented them in the archived output README.
+
+### Scripts and outputs
+- `15_multiple_comparisons.py` records `t_stat` and `df` in
+  `multiple_comparisons.csv`.
+- `make_tables.py` includes the paired $t$ statistic and degrees of freedom in
+  `multiple_comparisons.tex`.
+
 ## 2.0.6 (2026-12-05)
 
 ### Scripts

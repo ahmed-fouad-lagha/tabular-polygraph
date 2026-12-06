@@ -31,7 +31,9 @@ Every `_summary` table (and `hyperparameter_sensitivity_<dataset>.csv`,
 `real_data_reference.csv`, `aggregator_dimensionality_*_frr.csv`) gives, per metric, the mean over seeds with its
 standard error and 95% t-interval (`_mean`, `_sem`, `_ci_low`, `_ci_high`;
 `seed_summary` in `scripts/_exp_utils.py`).  Paired differences (10, 15,
-19-22) have their own 95% t-intervals.
+19-22) have their own 95% t-intervals. The multiple-comparisons artifact
+additionally records the paired t statistic and degrees of freedom for each
+estimable generator--dataset comparison.
 
 `tables/` holds LaTeX tables of the results, one booktabs `tabular` per file,
 computed from the per-seed files by `scripts/make_tables.py`; `figures/` holds
