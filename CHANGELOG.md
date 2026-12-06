@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.10 (2026-12-06)
+
+### Repository distribution
+- Removed the manuscript directory from the public repository and its Git
+  history. The manuscript remains available separately to the authors.
+
 ## 2.0.9 (2026-12-06)
 
 ### Documentation
