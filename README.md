@@ -7,7 +7,7 @@
 [![CI](https://github.com/ahmed-fouad-lagha/tabular-polygraph/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmed-fouad-lagha/tabular-polygraph/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-%E2%89%A53.10-blue)](pyproject.toml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue.svg)](LICENSE)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24664526.svg)](https://doi.org/10.5281/zenodo.24664526)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24874136.svg)](https://doi.org/10.5281/zenodo.24874136)
 
 </div>
 
@@ -25,7 +25,7 @@
 
 ---
 
-> TThe package provides five tabular generators, a fidelity report that places HIF next to standard metrics, and the scripts that reproduce the accompanying experiments.
+> The package provides five tabular generators, a fidelity report that places HIF next to standard metrics, and the scripts that reproduce the accompanying experiments.
 
 ---
 
