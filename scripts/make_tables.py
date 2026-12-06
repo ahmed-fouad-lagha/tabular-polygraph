@@ -442,8 +442,16 @@ def table_identity_layers(out: Path) -> str | None:
     )
 
 
+def applicable_detectors(frame: pd.DataFrame, dataset: str) -> pd.DataFrame:
+    """Census ACS has no exact constraints for the rule-check baseline."""
+    if dataset == "census_acs":
+        return frame[frame["method"] != "Long et al. rules"]
+    return frame
+
+
 def _detection(out: Path, dataset: str) -> pd.DataFrame | None:
-    return read(out / f"detection_{dataset}_raw.csv")
+    raw = read(out / f"detection_{dataset}_raw.csv")
+    return applicable_detectors(raw, dataset) if raw is not None else None
 
 
 def pct(level: float) -> str:
@@ -455,6 +463,7 @@ def _method_grid(
     columns: list[tuple[str, dict, str]],
     extra_row: Callable[[pd.DataFrame], list[str]] | None = None,
     spans: list[tuple[str, int]] | None = None,
+    group_heading: str = "Error type",
 ) -> str:
     """Rows grouped by error type, one per method; each column is
     ``(header, {key: value, ...}, metric)`` selecting one summary row."""
@@ -473,7 +482,7 @@ def _method_grid(
             rows.append(row)
         if extra_row is not None:
             rows.append(extra_row(part))
-    header = ["Error type", "Method", *(h for h, _, _ in columns)]
+    header = [group_heading, "Method", *(h for h, _, _ in columns)]
     spans = [("", 1), ("", 1), *spans] if spans else None
     return tabular(header, rows, "ll" + "c" * len(columns), breaks, spans)
 
@@ -534,27 +543,18 @@ def table_controls(out: Path, dataset: str) -> str | None:
         ["flag_rate_marked", "flag_rate_unmarked"],
         decimals=6,
     )
-    s = ordered(ordered(s, "method", METHODS), "corruption", CORRUPTIONS)
-    s["group"] = s["corruption"] + s["level"].astype(str)
-
-    def row(r, first):
-        return [
-            f"{label(CORRUPTIONS, r['corruption'])} ({pct(r['level'])})"
-            if first
-            else "",
-            label(METHODS, r["method"]),
-            cell(r, "flag_rate_marked"),
-            cell(r, "flag_rate_unmarked"),
-        ]
-
-    rows, breaks = grouped_rows(s, "group", row)
-    header = [
-        "Control",
-        "Method",
-        stack("Flag rate", "(control rows)"),
-        stack("Flag rate", "(other rows)"),
+    levels = sorted(s["level"].unique())
+    columns = [
+        (heading, {"level": level}, metric)
+        for level in levels
+        for heading, metric in (
+            ("Control rows", "flag_rate_marked"),
+            ("Other rows", "flag_rate_unmarked"),
+        )
     ]
-    return tabular(header, rows, "llcc", breaks)
+    return _method_grid(
+        s, columns, spans=[(pct(level), 2) for level in levels], group_heading="Control"
+    )
 
 
 def table_attribution(out: Path, dataset: str) -> str | None:
@@ -595,7 +595,7 @@ def table_genuine_flags(out: Path, datasets: list[str]) -> str | None:
     for d in datasets:
         frr = read(out / f"detection_{d}_genuine_frr.csv")
         if frr is not None:
-            parts.append(frr.assign(dataset=d))
+            parts.append(applicable_detectors(frr, d).assign(dataset=d))
     if not parts:
         return None
     frr = pd.concat(parts, ignore_index=True)
@@ -1218,7 +1218,7 @@ def table_stock_sdv(out: Path) -> str | None:
         "flag_rate": "Rows flagged by HIF",
         "confirmation_rate_flagged": "Violating, among flagged",
         "confirmation_rate_unflagged": "Violating, among unflagged",
-        "spearman_score_severity": "Spearman (score, violation size)",
+        "spearman_score_severity": "Spearman ($1-V$, violation size)",
     }
     s = ordered(
         seed_summary(raw, ["dataset"], list(metrics), decimals=6), "dataset", DATASETS
@@ -1296,7 +1296,7 @@ def table_multiple_comparisons(out: Path) -> str | None:
             label(DATASETS, r["dataset"]) if first else "",
             label(GENERATORS, r["generator"]),
             fmt_delta(r["delta"], r["ci_low"], r["ci_high"]),
-            f"{r['p_ttest']:.4f}",
+            "$<0.0001$" if r["p_ttest"] < 0.0001 else f"{r['p_ttest']:.4f}",
             f"{r['p_wilcoxon']:.4f}" if np.isfinite(r["p_wilcoxon"]) else "--",
             "yes" if r["sig_bonf"] else "no",
         ]
