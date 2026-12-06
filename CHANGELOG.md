@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.9 (2026-12-06)
+
+### Documentation
+- Aligned the manuscript and response letter with the corrected GitHub release
+  identifier for this revision.
+
 ## 2.0.8 (2026-12-06)
 
 ### Documentation
