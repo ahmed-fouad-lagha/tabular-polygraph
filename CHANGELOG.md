@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.8 (2026-12-06)
+
+### Documentation
+- Updated the manuscript, response letter and README to cite the stable
+  Zenodo concept DOI and identify the current revision as GitHub release
+  v2.0.7; the previous v2.0.6 version DOI is no longer presented as current.
+
 ## 2.0.7 (2026-12-06)
 
 ### Manuscript and response letter
