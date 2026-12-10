@@ -1,0 +1,13 @@
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+ &  &  &  & \multicolumn{4}{c}{ROC-AUC} \\
+\cmidrule(lr){5-8}
+Generator & \begin{tabular}[b]{@{}c@{}}Broken \\ pairing\end{tabular} & Recall & \begin{tabular}[b]{@{}c@{}}Blamed \\ branch/city\end{tabular} & HIF & LSE & NIC & Rules \\
+\midrule
+Gaussian copula & 0.000 $\pm$ 0.000 & -- & -- & -- & -- & -- & -- \\
+Vine copula & 0.674 $\pm$ 0.006 & 0.994 $\pm$ 0.006 & 0.934 $\pm$ 0.060 & 0.901 $\pm$ 0.014 & 0.998 $\pm$ 0.001 & 0.498 $\pm$ 0.007 & 0.500 $\pm$ 0.003 \\
+CTGAN & 0.631 $\pm$ 0.009 & 1.000 $\pm$ 0.000 & 0.015 $\pm$ 0.010 & 0.504 $\pm$ 0.007 & 0.503 $\pm$ 0.002 & 0.500 $\pm$ 0.000 & 0.502 $\pm$ 0.006 \\
+TVAE & 0.018 $\pm$ 0.002 & 1.000 $\pm$ 0.000 & 0.220 $\pm$ 0.059 & 0.519 $\pm$ 0.022 & 0.533 $\pm$ 0.003 & 0.503 $\pm$ 0.007 & 0.496 $\pm$ 0.022 \\
+TabDDPM & 0.001 $\pm$ 0.001 & -- & -- & -- & -- & -- & -- \\
+\bottomrule
+\end{tabular}

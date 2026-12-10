@@ -1,0 +1,22 @@
+scope,metric,n_cells,spearman_rho,ci_low,ci_high
+all,ks_complement,25,0.443,0.095,0.681
+all,association_similarity,25,0.387,-0.018,0.666
+all,alpha_precision,25,0.401,-0.043,0.726
+without vine copula,ks_complement,20,0.505,0.131,0.77
+without vine copula,association_similarity,20,0.513,0.039,0.762
+without vine copula,alpha_precision,20,0.513,0.054,0.808
+within adult,ks_complement,5,0.3,,
+within adult,association_similarity,5,0.8,,
+within adult,alpha_precision,5,-0.4,,
+within census_acs,ks_complement,5,0.5,,
+within census_acs,association_similarity,5,0.3,,
+within census_acs,alpha_precision,5,0.8,,
+within credit,ks_complement,5,0.9,,
+within credit,association_similarity,5,0.4,,
+within credit,alpha_precision,5,0.8,,
+within online_purchases,ks_complement,5,0.6,,
+within online_purchases,association_similarity,5,0.6,,
+within online_purchases,alpha_precision,5,0.6,,
+within supermarket_sales,ks_complement,5,0.7,,
+within supermarket_sales,association_similarity,5,0.9,,
+within supermarket_sales,alpha_precision,5,0.7,,

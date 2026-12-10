@@ -196,9 +196,12 @@ def tabular(
             raise ValueError("spans must cover the header")
         cells, rules, start = [], [], 1
         for text, n in spans:
-            cells.append(
-                text if n == 1 or not text else f"\\multicolumn{{{n}}}{{c}}{{{text}}}"
-            )
+            if not text:
+                cells.append(" & ".join([""] * n))  # n empty cells
+            elif n == 1:
+                cells.append(text)
+            else:
+                cells.append(f"\\multicolumn{{{n}}}{{c}}{{{text}}}")
             if text:
                 rules.append(f"\\cmidrule(lr){{{start}-{start + n - 1}}}")
             start += n
@@ -1206,6 +1209,121 @@ def table_convergence(out: Path) -> str | None:
     return tabular(header, rows, "ll" + "c" * len(metrics), breaks)
 
 
+def _identity_detail(out: Path) -> pd.DataFrame | None:
+    s = read(out / "identity_violation_detail_summary.csv")
+    if s is None:
+        return None
+    return ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+
+
+def table_identity_size(out: Path) -> str | None:
+    """HIF recall on identity-violating rows by the size of the violation
+    (largest relative error) and the share of caught rows whose blamed column
+    belongs to a violated identity (script 26); "--" where a seed has fewer
+    than ten such rows."""
+    s = _identity_detail(out)
+    if s is None:
+        return None
+    size = [f"recall_size{k}" for k in range(4)]
+
+    def make_row(r: pd.Series, first: bool) -> list[str]:
+        return [
+            label(DATASETS, r["dataset"]) if first else "",
+            label(GENERATORS, r["generator"]),
+            *(cell(r, m) for m in size),
+            cell(r, "recall"),
+            cell(r, "attribution"),
+        ]
+
+    rows, breaks = grouped_rows(s, "dataset", make_row)
+    header = [
+        "Dataset",
+        "Generator",
+        "$10^{-3}$--$10^{-2}$",
+        "$10^{-2}$--$0.1$",
+        "$0.1$--$1$",
+        "$>1$",
+        "All",
+        stack("Blamed column", "in identity"),
+    ]
+    spans = [("", 2), ("Recall by largest relative error", 5), ("", 1)]
+    return tabular(header, rows, "ll" + "c" * 6, breaks, spans)
+
+
+def table_pairing(out: Path) -> str | None:
+    """The branch--city pairing of Supermarket Sales (script 26): share of
+    rows with a pairing no real row has, HIF recall on them, the share of
+    caught rows blamed on branch or city, and the ROC-AUC of HIF's score and
+    of each layer's p-value for the broken pairing."""
+    s = _identity_detail(out)
+    if s is None or "pairing_rate_mean" not in s:
+        return None
+    s = s[s["pairing_rate_mean"].notna()]
+    metrics = [
+        "pairing_rate",
+        "pairing_recall",
+        "pairing_attribution",
+        "pairing_auc_hif",
+        "pairing_auc_lse",
+        "pairing_auc_nic",
+        "pairing_auc_rules",
+    ]
+    rows = [
+        [label(GENERATORS, r["generator"]), *(cell(r, m) for m in metrics)]
+        for _, r in s.iterrows()
+    ]
+    header = [
+        "Generator",
+        stack("Broken", "pairing"),
+        "Recall",
+        stack("Blamed", "branch/city"),
+        "HIF",
+        "LSE",
+        "NIC",
+        "Rules",
+    ]
+    spans = [("", 4), ("ROC-AUC", 4)]
+    return tabular(header, rows, "l" + "c" * 7, None, spans)
+
+
+CORRELATION_METRICS = {
+    "ks_complement": "KS complement",
+    "association_similarity": "Association similarity",
+    "alpha_precision": "$\\alpha$-precision",
+}
+
+
+def table_fidelity_correlation(out: Path) -> str | None:
+    """Spearman correlation between each cohort-level metric and the HIF pass
+    rate over the generator--dataset cells (script 27), with its bootstrap
+    95% interval over cells; within a dataset five cells give no interval."""
+    s = read(out / "fidelity_integrity_correlation.csv")
+    if s is None:
+        return None
+    scopes = list(dict.fromkeys(s["scope"]))
+    rows = []
+    for scope in scopes:
+        g = s[s["scope"] == scope].set_index("metric")
+        name = scope
+        if scope.startswith("within "):
+            name = "Within " + label(DATASETS, scope.removeprefix("within "))
+        elif scope == "all":
+            name = "All cells"
+        else:
+            name = scope[0].upper() + scope[1:]
+        row = [f"{name} ({int(g['n_cells'].iloc[0])})"]
+        for m in CORRELATION_METRICS:
+            r = g.loc[m]
+            row.append(
+                fmt_delta(r["spearman_rho"], r["ci_low"], r["ci_high"], 2).replace(
+                    "+", ""
+                )
+            )
+        rows.append(row)
+    header = ["Cells", *CORRELATION_METRICS.values()]
+    return tabular(header, rows, "l" + "c" * len(CORRELATION_METRICS))
+
+
 def table_stock_sdv(out: Path) -> str | None:
     """Stock SDV Gaussian copula on the identity datasets (script 17); one
     column per dataset."""
@@ -1383,6 +1501,9 @@ TABLES: dict[str, Callable[[Path], str | None]] = {
     "scalability": table_scalability,
     "multiple_comparisons": table_multiple_comparisons,
     "sample_complexity": table_sample_complexity,
+    "identity_size": table_identity_size,
+    "pairing": table_pairing,
+    "fidelity_correlation": table_fidelity_correlation,
 }
 
 

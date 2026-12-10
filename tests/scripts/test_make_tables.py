@@ -480,3 +480,75 @@ def test_rule_stats_summarise_rules_per_dataset(tmp_path):
     assert row == (
         r"Adult & 4 & 0.025 [0.010, 0.050] & 3 [0, 10] & 0.90 [0.50, 1.00] & 0.50 \\"
     )
+
+
+def test_an_empty_span_over_several_columns_keeps_the_header_aligned():
+    tex = mt.tabular(
+        ["A", "B", "C"], [["1", "2", "3"]], "lcc", spans=[("", 2), ("C", 1)]
+    )
+    _check_shape(tex)
+    assert r" &  & C \\" in tex.splitlines()
+
+
+def _identity_detail_summary(tmp_path):
+    seeds = pd.DataFrame(
+        {
+            "dataset": ["supermarket_sales"] * 4,
+            "generator": ["vine", "vine", "gaussian", "gaussian"],
+            "seed": [42, 43, 42, 43],
+            "recall": [0.8, 0.6, 0.5, 0.5],
+            "attribution": [0.2, 0.4, 0.9, 1.0],
+            **{f"recall_size{k}": [0.5, 0.7, np.nan, np.nan] for k in range(4)},
+            "pairing_rate": [0.7, 0.6, 0.0, 0.0],
+            "pairing_recall": [1.0, 0.9, np.nan, np.nan],
+            "pairing_attribution": [0.9, 0.9, np.nan, np.nan],
+            **{
+                f"pairing_auc_{k}": [0.9, 0.8, np.nan, np.nan]
+                for k in ("hif", "lse", "nic", "rules")
+            },
+        }
+    )
+    metrics = [c for c in seeds if c not in {"dataset", "generator", "seed"}]
+    mt.seed_summary(seeds, ["dataset", "generator"], metrics).to_csv(
+        tmp_path / "identity_violation_detail_summary.csv", index=False
+    )
+
+
+def test_identity_size_rows_and_suppressed_cells(tmp_path):
+    _identity_detail_summary(tmp_path)
+    tex = mt.table_identity_size(tmp_path)
+    _check_shape(tex)
+    vine = next(x for x in tex.splitlines() if "Vine copula" in x)
+    assert vine.startswith(" & Vine copula & 0.600 $\\pm$ 0.100")
+    assert vine.endswith("0.700 $\\pm$ 0.100 & 0.300 $\\pm$ 0.100 \\\\")
+    gauss = next(x for x in tex.splitlines() if "Gaussian copula" in x)
+    assert gauss.count("--") == 4  # every size bin left out
+
+
+def test_pairing_reports_layer_aucs(tmp_path):
+    _identity_detail_summary(tmp_path)
+    tex = mt.table_pairing(tmp_path)
+    _check_shape(tex)
+    vine = next(x for x in tex.splitlines() if x.startswith("Vine copula"))
+    assert vine.count("0.850 $\\pm$ 0.050") == 4
+
+
+def test_fidelity_correlation_intervals_only_over_many_cells(tmp_path):
+    pd.DataFrame(
+        {
+            "scope": ["all"] * 3 + ["within adult"] * 3,
+            "metric": list(mt.CORRELATION_METRICS) * 2,
+            "n_cells": [25] * 3 + [5] * 3,
+            "spearman_rho": [0.44, 0.39, 0.40, 0.3, 0.8, -0.4],
+            "ci_low": [0.1, -0.02, -0.04, np.nan, np.nan, np.nan],
+            "ci_high": [0.68, 0.67, 0.73, np.nan, np.nan, np.nan],
+        }
+    ).to_csv(tmp_path / "fidelity_integrity_correlation.csv", index=False)
+    tex = mt.table_fidelity_correlation(tmp_path)
+    _check_shape(tex)
+    lines = tex.splitlines()
+    assert (
+        r"All cells (25) & 0.44 [0.10, 0.68] & 0.39 [$-$0.02, 0.67] & 0.40 [$-$0.04, 0.73] \\"
+        in lines
+    )
+    assert r"Within Adult (5) & 0.30 & 0.80 & $-$0.40 \\" in lines

@@ -16,10 +16,12 @@ PY=${PY:-python}
 mkdir -p logs outputs
 
 STEPS=(
-  # Table 1 first: its cohorts are cached and reused by 09, 18 and 24.
+  # Table 1 first: its cohorts are cached and reused by 09, 18 and 24 (and
+  # 09's by 26).
   "03|scripts/03_cross_architecture_benchmark.py --generators gaussian,vine,ctgan,tvae,tabddpm"
   "14|scripts/14_real_data_reference.py"
   "15|scripts/15_multiple_comparisons.py"
+  "27|scripts/27_fidelity_integrity_correlation.py"
   "24|scripts/24_generator_convergence.py"
   "01|scripts/01_plot_dependency_gap.py"
   "02a|scripts/02_hif_calibration.py --dataset census_acs --strategy permutation"
@@ -32,6 +34,7 @@ STEPS=(
   "07b|scripts/07_hyperparameter_sensitivity.py --dataset adult"
   "08|scripts/08_scalability_benchmark.py --sizes 10000,100000"
   "09|scripts/09_arithmetic_identity_verification.py"
+  "26|scripts/26_identity_violation_detail.py"
   "10|scripts/10_threshold_utility_sensitivity.py"
   "11|scripts/11_sample_complexity_bounds.py"
   "17|scripts/17_stock_sdv_audit.py"

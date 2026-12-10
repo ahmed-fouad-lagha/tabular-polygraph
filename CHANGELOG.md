@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.0.12 (2026-12-10)
+
+### Analyses
+- `scripts/26_identity_violation_detail.py`: per-row detail of HIF on the
+  identity-violating synthetic rows of script 09 (recall by violation size,
+  whether the blamed column belongs to a violated identity, the branch--city
+  pairing of Supermarket Sales as categorical ground truth with the ROC-AUC
+  of each layer, and the distance to real rows of identity-satisfying rows).
+  The archived outputs were produced on a CPU-only machine; see
+  `outputs/README.md`.
+- `scripts/27_fidelity_integrity_correlation.py`: Spearman correlation of KS
+  complement, association similarity and alpha-precision with the HIF pass
+  rate, over all cells, without the vine copula and within each dataset,
+  with bootstrap intervals.
+- `scripts/make_tables.py`: tables `identity_size`, `pairing` and
+  `fidelity_correlation`; an empty header span over several columns now
+  keeps the header aligned.
+
 ## 2.0.11 (2026-12-10)
 
 ### Statistics

@@ -26,6 +26,13 @@ not tracked.
 | 23 rule calibration | `rule_calibration_raw.csv`, `_rules.csv`, `_summary.csv`, `_check.csv` |
 | 24 generator convergence check | `generator_convergence.csv` |
 | 25 aggregators across the number of attributes | `aggregator_dimensionality_<dataset>_raw.csv`, `_summary.csv`, `_frr.csv` |
+| 26 per-row detail of HIF on identity-violating rows | `identity_violation_detail_raw.csv.gz`, `identity_violation_detail_summary.csv` |
+| 27 fidelity vs. HIF pass rate (rank correlation) | `fidelity_integrity_correlation.csv` |
+
+The archived `identity_violation_detail_*` files were produced on a CPU-only
+machine: the CTGAN, TVAE and TabDDPM cohorts were regenerated there with the
+same seeds and settings, so they differ slightly from the GPU cohorts behind
+`identity_verification_*`; the copula cohorts are the same.
 
 Every `_summary` table (and `hyperparameter_sensitivity_<dataset>.csv`,
 `real_data_reference.csv`, `aggregator_dimensionality_*_frr.csv`) gives, per metric, the mean over seeds with its
