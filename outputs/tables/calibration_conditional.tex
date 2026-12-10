@@ -1,0 +1,13 @@
+\begin{tabular}{@{}llrrccrcccc@{}}
+\toprule
+Experiment & Dataset & $n$ & $k$ & $k/(n+1)$ & \begin{tabular}[b]{@{}c@{}}Single-audit \\ 95\% range\end{tabular} & $m$ & \begin{tabular}[b]{@{}c@{}}Predicted \\ 95\% range\end{tabular} & \begin{tabular}[b]{@{}c@{}}Measured \\ mean\end{tabular} & \begin{tabular}[b]{@{}c@{}}Measured \\ range\end{tabular} & \begin{tabular}[b]{@{}c@{}}Seeds in \\ range\end{tabular} \\
+\midrule
+Detection & Census ACS & 400 & 20 & 0.050 & 0.031--0.073 & 400 & 0.022--0.083 & 0.050 & 0.037--0.068 & 5/5 \\
+Detection & Online Purchases & 133 & 6 & 0.045 & 0.017--0.086 & 133 & 0.007--0.105 & 0.050 & 0.030--0.075 & 5/5 \\
+Generator audit & Adult & 280 & 14 & 0.050 & 0.028--0.078 & 600 & 0.023--0.083 & 0.043 & 0.027--0.073 & 10/10 \\
+Generator audit & Credit & 280 & 14 & 0.050 & 0.028--0.078 & 600 & 0.023--0.083 & 0.043 & 0.017--0.068 & 8/10 \\
+Generator audit & Census ACS & 280 & 14 & 0.050 & 0.028--0.078 & 600 & 0.023--0.083 & 0.046 & 0.017--0.073 & 9/10 \\
+Generator audit & Online Purchases & 106 & 5 & 0.047 & 0.015--0.094 & 133 & 0.007--0.113 & 0.039 & 0.007--0.083 & 10/10 \\
+Generator audit & Supermarket Sales & 160 & 8 & 0.050 & 0.022--0.088 & 200 & 0.015--0.100 & 0.043 & 0.020--0.085 & 10/10 \\
+\bottomrule
+\end{tabular}

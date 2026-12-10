@@ -4,7 +4,7 @@ Experiment: Utility Battery + Multiple-Comparison Correction.
 Computes, for every dataset--generator configuration in the cross-architecture
 benchmark, the paired F1 difference (HIF-filtered minus full synthetic) with
 paired t-test, Wilcoxon signed-rank, 95% CI, and paired Cohen's d, then applies
-a Bonferroni correction over all configurations with estimable deltas.
+Bonferroni and Holm corrections over all configurations with estimable deltas.
 
 All statistics are recomputed from the committed raw per-seed rows in
 `outputs/full_benchmark.csv` (the same rows script 03 writes), so every p-value
@@ -69,6 +69,16 @@ def paired_statistics(full: np.ndarray, hif: np.ndarray) -> dict:
     }
 
 
+def holm(p: np.ndarray) -> np.ndarray:
+    """Holm-adjusted p-values: the step-down maximum of (m - i) p_(i)."""
+    m = len(p)
+    order = np.argsort(p)
+    adjusted = np.minimum(1.0, np.maximum.accumulate((m - np.arange(m)) * p[order]))
+    out = np.empty(m)
+    out[order] = adjusted
+    return out
+
+
 def main() -> None:
     df = pd.read_csv(BENCHMARK_CSV)
 
@@ -100,6 +110,11 @@ def main() -> None:
     out.loc[:, "bonf_threshold"] = alpha_bonf
     out.loc[:, "sig_ttest"] = out["p_ttest"] < ALPHA
     out.loc[:, "sig_bonf"] = out["p_ttest"] < alpha_bonf
+    # Holm's step-down adjustment over the same family (uniformly more
+    # powerful than Bonferroni, same familywise error control).
+    out.loc[:, "p_holm"] = np.nan
+    out.loc[estimable, "p_holm"] = holm(out.loc[estimable, "p_ttest"].to_numpy())
+    out.loc[:, "sig_holm"] = out["p_holm"] < ALPHA
 
     out = out.round(
         {
@@ -112,6 +127,7 @@ def main() -> None:
             "ci_high": 3,
             "cohens_d": 2,
             "bonf_threshold": 4,
+            "p_holm": 4,
         }
     )
     out.to_csv(OUTPUT_CSV, index=False)

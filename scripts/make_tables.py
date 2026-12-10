@@ -1402,6 +1402,100 @@ def table_sample_complexity(out: Path) -> str | None:
     )
 
 
+def p_value(p: float) -> str:
+    if not np.isfinite(p):
+        return "--"
+    return "$<0.0001$" if p < 0.0001 else f"{p:.4f}"
+
+
+ERROR_LABELS = {
+    "marginal_resampling": "Marginal resampling",
+    "conditional_swap": "Conditional swap",
+    "imputation_artifact": "Imputation artefact",
+}
+PAIRED_BASELINES = {"FRaC": "FRaC", "ALSO": "ALSO", "GMM": "Gaussian mixture"}
+
+
+def table_detection_paired(out: Path, metric: str = "roc_auc") -> str | None:
+    """HIF minus each learned baseline in ``metric``, paired by seed, with
+    95% t-intervals (script 28); positive values favour HIF."""
+    s = read(out / "detection_paired_differences.csv")
+    if s is None:
+        return None
+    s = s[s["metric"] == metric]
+    rows, breaks = [], []
+    for dataset in [d for d in DATASETS if d in set(s["dataset"])]:
+        breaks.append(len(rows))
+        d = s[s["dataset"] == dataset]
+        first = True
+        for error in ERROR_LABELS:
+            for level in sorted(d["level"].unique()):
+                g = d[(d["corruption"] == error) & (d["level"] == level)]
+                if g.empty:
+                    continue
+                cells = []
+                for b in PAIRED_BASELINES:
+                    hit = g[g["baseline"] == b]
+                    cells.append(
+                        fmt_delta(*hit.iloc[0][["mean", "ci_low", "ci_high"]])
+                        if len(hit)
+                        else "--"
+                    )
+                rows.append(
+                    [
+                        label(DATASETS, dataset) if first else "",
+                        ERROR_LABELS[error],
+                        pct(level),
+                        *cells,
+                    ]
+                )
+                first = False
+    header = ["Dataset", "Error type", "Corrupted", *PAIRED_BASELINES.values()]
+    spans = [("", 3), ("HIF $-$ baseline", len(PAIRED_BASELINES))]
+    return tabular(header, rows, "lll" + "c" * len(PAIRED_BASELINES), breaks, spans)
+
+
+def table_calibration_conditional(out: Path) -> str | None:
+    """Calibration size n, k = floor(alpha (n+1)), the attainable rate
+    k/(n+1), the 95% range of the false-rejection probability of a single
+    audit (Beta(k, n+1-k)), the range it implies for the rate measured on m
+    genuine records, and the measured rate over seeds (script 29)."""
+    s = read(out / "calibration_conditional.csv")
+    if s is None:
+        return None
+    names = {"detection": "Detection", "generator audit reference": "Generator audit"}
+    rows = [
+        [
+            names.get(r["experiment"], r["experiment"]),
+            label(DATASETS, r["dataset"]),
+            str(int(r["n_cal"])),
+            str(int(r["k"])),
+            num(r["attainable"]),
+            f"{num(r['beta_q025'])}--{num(r['beta_q975'])}",
+            str(int(r["n_eval"])),
+            f"{num(r['measured_q025'])}--{num(r['measured_q975'])}",
+            num(r["frr_mean"]),
+            f"{num(r['frr_min'])}--{num(r['frr_max'])}",
+            f"{int(round(r['share_seeds_in_range'] * r['n_seeds']))}/{int(r['n_seeds'])}",
+        ]
+        for _, r in s.iterrows()
+    ]
+    header = [
+        "Experiment",
+        "Dataset",
+        "$n$",
+        "$k$",
+        "$k/(n+1)$",
+        stack("Single-audit", "95\\% range"),
+        "$m$",
+        stack("Predicted", "95\\% range"),
+        stack("Measured", "mean"),
+        stack("Measured", "range"),
+        stack("Seeds in", "range"),
+    ]
+    return tabular(header, rows, "llrrccrcccc")
+
+
 def table_multiple_comparisons(out: Path) -> str | None:
     s = read(out / "multiple_comparisons.csv")
     if s is None:
@@ -1421,6 +1515,7 @@ def table_multiple_comparisons(out: Path) -> str | None:
             f"{r['p_wilcoxon']:.4f}" if np.isfinite(r["p_wilcoxon"]) else "--",
             num(r["cohens_d"], 2, sign=True) if np.isfinite(r["cohens_d"]) else "--",
             "yes" if r["sig_bonf"] else "no",
+            p_value(r["p_holm"]) if "p_holm" in r else "--",
         ]
 
     rows, breaks = grouped_rows(s, "dataset", row)
@@ -1434,9 +1529,10 @@ def table_multiple_comparisons(out: Path) -> str | None:
             "$p$ (Wilcoxon)",
             "$d_z$",
             "Bonferroni",
+            "$p$ (Holm)",
         ],
         rows,
-        "llcccccc",
+        "llccccccc",
         breaks,
     )
 
@@ -1500,6 +1596,8 @@ TABLES: dict[str, Callable[[Path], str | None]] = {
     "stock_sdv": table_stock_sdv,
     "scalability": table_scalability,
     "multiple_comparisons": table_multiple_comparisons,
+    "detection_paired": table_detection_paired,
+    "calibration_conditional": table_calibration_conditional,
     "sample_complexity": table_sample_complexity,
     "identity_size": table_identity_size,
     "pairing": table_pairing,

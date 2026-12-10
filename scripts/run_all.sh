@@ -28,6 +28,8 @@ STEPS=(
   "02b|scripts/02_hif_calibration.py --dataset census_acs --strategy conditional_swap"
   "05a|scripts/05_heldout_error_baselines.py --dataset census_acs"
   "05b|scripts/05_heldout_error_baselines.py --dataset online_purchases"
+  "28|scripts/28_detection_paired_differences.py"
+  "29|scripts/29_calibration_conditional.py"
   "06a|scripts/06_component_ablation_study.py --dataset census_acs --generator ctgan"
   "06b|scripts/06_component_ablation_study.py --dataset census_acs --generator gaussian_copula --parts utility"
   "07a|scripts/07_hyperparameter_sensitivity.py --dataset census_acs"

@@ -552,3 +552,67 @@ def test_fidelity_correlation_intervals_only_over_many_cells(tmp_path):
         in lines
     )
     assert r"Within Adult (5) & 0.30 & 0.80 & $-$0.40 \\" in lines
+
+
+def test_detection_paired_one_row_per_error_and_level(tmp_path):
+    rows = []
+    for error in mt.ERROR_LABELS:
+        for level in (0.1, 0.4):
+            for b in mt.PAIRED_BASELINES:
+                rows.append(
+                    {
+                        "dataset": "census_acs",
+                        "corruption": error,
+                        "level": level,
+                        "baseline": b,
+                        "metric": "roc_auc",
+                        "n_seeds": 5,
+                        "mean": -0.012,
+                        "ci_low": -0.019,
+                        "ci_high": -0.005,
+                    }
+                )
+    pd.DataFrame(rows).to_csv(
+        tmp_path / "detection_paired_differences.csv", index=False
+    )
+    tex = mt.table_detection_paired(tmp_path)
+    _check_shape(tex)
+    body = [
+        x
+        for x in tex.splitlines()
+        if "artefact" in x or "swap" in x or "resampling" in x
+    ]
+    assert len(body) == 6
+    assert body[0].startswith(
+        "Census ACS & Marginal resampling & 10\\% & $-$0.012 [$-$0.019, $-$0.005]"
+    )
+
+
+def test_calibration_conditional_row(tmp_path):
+    pd.DataFrame(
+        [
+            {
+                "experiment": "detection",
+                "dataset": "online_purchases",
+                "n_cal": 133,
+                "n_eval": 133,
+                "k": 6,
+                "attainable": 0.0448,
+                "beta_q025": 0.0167,
+                "beta_q975": 0.0856,
+                "measured_q025": 0.0075,
+                "measured_q975": 0.1053,
+                "n_seeds": 5,
+                "frr_mean": 0.0496,
+                "frr_min": 0.0301,
+                "frr_max": 0.0752,
+                "share_seeds_in_range": 1.0,
+            }
+        ]
+    ).to_csv(tmp_path / "calibration_conditional.csv", index=False)
+    tex = mt.table_calibration_conditional(tmp_path)
+    _check_shape(tex)
+    assert (
+        r"Detection & Online Purchases & 133 & 6 & 0.045 & 0.017--0.086 & 133 & "
+        r"0.007--0.105 & 0.050 & 0.030--0.075 & 5/5 \\"
+    ) in tex.splitlines()

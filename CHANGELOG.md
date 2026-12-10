@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.0.13 (2026-12-10)
+
+### Analyses
+- `scripts/28_detection_paired_differences.py`: HIF minus each learned
+  baseline (FRaC, ALSO, Gaussian mixture) in ROC-AUC and recall, paired by
+  seed, with 95% t-intervals.
+- `scripts/29_calibration_conditional.py`: the false-rejection rate of a
+  single audit given its calibration sample (Beta(k, n+1-k)), the range it
+  implies for the measured rate (beta-binomial), and the measured rates per
+  seed.
+- `scripts/15_multiple_comparisons.py`: Holm-adjusted p-values (`p_holm`,
+  `sig_holm`) next to the Bonferroni decisions; existing columns unchanged.
+- `scripts/make_tables.py`: tables `detection_paired` and
+  `calibration_conditional`; a Holm column in `multiple_comparisons`.
+
 ## 2.0.12 (2026-12-10)
 
 ### Analyses

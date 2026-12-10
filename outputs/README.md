@@ -19,7 +19,7 @@ not tracked.
 | 10 threshold vs. utility | `threshold_utility_sensitivity_raw.csv`, `_summary.csv` |
 | 11 sample-complexity bounds | `sample_complexity_bounds.csv` |
 | 14 real-data reference (Table 1) | `real_data_reference_raw.csv`, `real_data_reference.csv` |
-| 15 multiple-comparison correction of Table 1 | `multiple_comparisons.csv` |
+| 15 multiple-comparison correction (Bonferroni and Holm) of Table 1 | `multiple_comparisons.csv` |
 | 17 stock SDV audit | `stock_sdv_audit_raw.csv`, `stock_sdv_audit_summary.csv` |
 | 18 representation drift | `representation_drift_raw.csv`, `_groups.csv`, `_summary.csv` |
 | 19-22 leakage-free utility | `leakage_free/` |
@@ -28,6 +28,8 @@ not tracked.
 | 25 aggregators across the number of attributes | `aggregator_dimensionality_<dataset>_raw.csv`, `_summary.csv`, `_frr.csv` |
 | 26 per-row detail of HIF on identity-violating rows | `identity_violation_detail_raw.csv.gz`, `identity_violation_detail_summary.csv` |
 | 27 fidelity vs. HIF pass rate (rank correlation) | `fidelity_integrity_correlation.csv` |
+| 28 paired detection differences, HIF minus each learned baseline | `detection_paired_differences.csv` |
+| 29 false-rejection rate of a single audit (calibration-conditional) | `calibration_conditional.csv` |
 
 The archived `identity_violation_detail_*` files were produced on a CPU-only
 machine: the CTGAN, TVAE and TabDDPM cohorts were regenerated there with the
