@@ -169,9 +169,20 @@ def _auc(labels: pd.Series, score: pd.Series) -> float:
     return float(roc_auc_score(labels, score))
 
 
-def per_seed(raw: pd.DataFrame) -> pd.DataFrame:
+def _chance(columns: pd.Series, mask: pd.Series, n_columns: int) -> float:
+    """Attribution a column drawn uniformly at random would reach: the mean
+    share of the table's columns that lie in the violated set."""
+    if mask.sum() < MIN_CASES:
+        return np.nan
+    sizes = columns[mask].fillna("").map(lambda c: len(c.split("|")) if c else 0)
+    return float((sizes / n_columns).mean())
+
+
+def per_seed(raw: pd.DataFrame, n_columns: dict[str, int]) -> pd.DataFrame:
     """One line per dataset, generator and seed; rates on fewer than
-    ``MIN_CASES`` rows (and ROC-AUC with a class that small) are left out."""
+    ``MIN_CASES`` rows (and ROC-AUC with a class that small) are left out.
+    ``n_columns`` gives each table's column count, for the chance level of
+    attribution."""
     size = pd.cut(
         raw["max_relative_error"].fillna(np.inf),
         SIZE_BINS,
@@ -191,6 +202,12 @@ def per_seed(raw: pd.DataFrame) -> pd.DataFrame:
             "violation_rate": float(viol.mean()),
             "recall": _rate(flag, viol),
             "attribution": _rate(g["blamed_in_violated"], viol & flag),
+            "attribution_chance": _chance(
+                g["violated_columns"], viol & flag, n_columns[dataset]
+            ),
+            "error_below_1pct": _rate(g["max_relative_error"] < 0.01, viol),
+            "error_below_5pct": _rate(g["max_relative_error"] < 0.05, viol),
+            "error_median": float(g.loc[viol, "max_relative_error"].median()),
             "satisfying_flag_rate": _rate(flag, ~viol),
             "satisfying_trivial_share": _rate(g["trivially_satisfying"], ~viol),
             "distance_satisfying": float(g.loc[~viol, "nearest_real_distance"].median())
@@ -207,6 +224,12 @@ def per_seed(raw: pd.DataFrame) -> pd.DataFrame:
             row["pairing_rate"] = float(pair.mean())
             row["pairing_recall"] = _rate(flag, pair)
             row["pairing_attribution"] = _rate(g["blamed_in_group"], pair & flag)
+            row["pairing_attribution_chance"] = (
+                len({c for grp in RULE_SETS[dataset].groups for c in grp})
+                / n_columns[dataset]
+                if (pair & flag).sum() >= MIN_CASES
+                else np.nan
+            )
             for name, col in LAYER_SCORES.items():
                 score = g[col] if name == "hif" else 1.0 - g[col]
                 row[f"pairing_auc_{name}"] = _auc(pair, score)
@@ -214,8 +237,13 @@ def per_seed(raw: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def table_columns(datasets) -> dict[str, int]:
+    """Column count of each table as audited."""
+    return {d: benchmark_cohort(d, 2000, 42)[0].shape[1] for d in datasets}
+
+
 def summarize(raw: pd.DataFrame) -> pd.DataFrame:
-    seeds = per_seed(raw)
+    seeds = per_seed(raw, table_columns(raw["dataset"].unique()))
     keys = ["dataset", "generator"]
     counts = [c for c in seeds if c.startswith("n_size")]
     metrics = [c for c in seeds if c not in {*keys, "seed", *counts}]

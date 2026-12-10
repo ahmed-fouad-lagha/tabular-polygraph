@@ -41,3 +41,48 @@ def test_differences_are_hif_minus_baseline_per_seed():
     auc = out[(out["baseline"] == "FRaC") & (out["metric"] == "roc_auc")].iloc[0]
     assert np.isclose(auc["mean"], 0.12)
     assert set(out["baseline"]) == {"FRaC"}  # baselines without rows skipped
+
+
+def test_identity_differences_skip_auc_with_few_satisfying_rows():
+    rows = []
+    for seed in (1, 2, 3):
+        for method, recall in (("HIF", 0.6), ("FRaC", 0.2)):
+            rows.append(
+                {
+                    "dataset": "online_purchases",
+                    "generator": "vine",
+                    "seed": seed,
+                    "method": method,
+                    "n_rows": 100,
+                    "violation_rate": 0.98,  # two satisfying rows
+                    "recall_violating": recall,
+                    "roc_auc": 0.7,
+                }
+            )
+    out = pd.DataFrame(mod.identity_differences(pd.DataFrame(rows)))
+    recall = out[out["metric"] == "recall"].iloc[0]
+    assert np.isclose(recall["mean"], 0.4)
+    assert set(out["metric"]) == {"recall"}  # ROC-AUC left out
+
+
+def test_attributed_share_is_detected_and_correct_over_marked():
+    rows = [
+        {
+            "seed": seed,
+            "cohort": "real",
+            "kind": "error",
+            "corruption": "conditional_swap",
+            "level": 0.4,
+            "method": method,
+            "roc_auc": 0.9,
+            "recall": 0.8,
+            "attribution_accuracy": acc,
+            "n_attributed": 80,
+            "n_marked": 100,
+        }
+        for seed in (1, 2)
+        for method, acc in (("HIF", 0.9), ("FRaC", 0.8))
+    ]
+    out = pd.DataFrame(mod.differences(pd.DataFrame(rows), "census_acs"))
+    share = out[out["metric"] == "attributed_share"].iloc[0]
+    assert np.isclose(share["mean"], 0.08)  # 0.72 - 0.64

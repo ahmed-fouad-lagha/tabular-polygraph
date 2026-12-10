@@ -420,6 +420,7 @@ def test_architecture_has_held_out_and_training_real_rows(tmp_path):
                 "dataset": "adult",
                 "generator": "tvae",
                 "ks_complement": 0.9,
+                "association_similarity": 0.85,
                 "alpha_precision": 0.8,
                 "beta_recall": 0.4,
                 "hif_score": 0.99,
@@ -448,6 +449,7 @@ def test_identity_tables_per_dataset(tmp_path):
                 "dataset": d,
                 "generator": "ctgan",
                 "method": "HIF",
+                "n_rows": 500,
                 "violation_rate": 1.0,
                 "recall_violating": 0.9,
                 "flag_rate_satisfying": np.nan,
@@ -498,6 +500,7 @@ def _identity_detail_summary(tmp_path):
             "seed": [42, 43, 42, 43],
             "recall": [0.8, 0.6, 0.5, 0.5],
             "attribution": [0.2, 0.4, 0.9, 1.0],
+            "attribution_chance": [0.25, 0.25, 0.3, 0.3],
             **{f"recall_size{k}": [0.5, 0.7, np.nan, np.nan] for k in range(4)},
             "pairing_rate": [0.7, 0.6, 0.0, 0.0],
             "pairing_recall": [1.0, 0.9, np.nan, np.nan],
@@ -520,7 +523,7 @@ def test_identity_size_rows_and_suppressed_cells(tmp_path):
     _check_shape(tex)
     vine = next(x for x in tex.splitlines() if "Vine copula" in x)
     assert vine.startswith(" & Vine copula & 0.600 $\\pm$ 0.100")
-    assert vine.endswith("0.700 $\\pm$ 0.100 & 0.300 $\\pm$ 0.100 \\\\")
+    assert vine.endswith("0.700 $\\pm$ 0.100 & 0.300 $\\pm$ 0.100 & 0.25 \\\\")
     gauss = next(x for x in tex.splitlines() if "Gaussian copula" in x)
     assert gauss.count("--") == 4  # every size bin left out
 
@@ -616,3 +619,42 @@ def test_calibration_conditional_row(tmp_path):
         r"Detection & Online Purchases & 133 & 6 & 0.045 & 0.017--0.086 & 133 & "
         r"0.007--0.105 & 0.050 & 0.030--0.075 & 5/5 \\"
     ) in tex.splitlines()
+
+
+def test_identity_satisfying_cells_need_ten_rows():
+    raw = pd.DataFrame(
+        {
+            "n_rows": [100, 100],
+            "violation_rate": [0.95, 0.5],
+            "flag_rate_satisfying": [0.4, 0.1],
+            "roc_auc": [0.3, 0.9],
+        }
+    )
+    out = mt.few_satisfying_left_out(raw)
+    assert np.isnan(out["roc_auc"][0]) and np.isnan(out["flag_rate_satisfying"][0])
+    assert out["roc_auc"][1] == 0.9
+
+
+def test_identity_paired_one_row_per_generator(tmp_path):
+    rows = [
+        {
+            "dataset": d,
+            "generator": g,
+            "baseline": b,
+            "metric": m,
+            "n_seeds": 5,
+            "mean": 0.3,
+            "ci_low": 0.1,
+            "ci_high": 0.5,
+        }
+        for d in ("online_purchases", "supermarket_sales")
+        for g in ("vine", "gaussian")
+        for b in mt.PAIRED_BASELINES
+        for m in ("recall", "roc_auc")
+    ]
+    pd.DataFrame(rows).to_csv(tmp_path / "identity_paired_differences.csv", index=False)
+    tex = mt.table_identity_paired(tmp_path)
+    _check_shape(tex)
+    body = [x for x in tex.splitlines() if "copula" in x]
+    assert len(body) == 4 and body[0].startswith("Online Purchases & Gaussian copula")
+    assert body[0].count("+0.300 [+0.100, +0.500]") == len(mt.PAIRED_BASELINES)

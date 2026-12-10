@@ -256,7 +256,13 @@ def table_architecture(out: Path) -> str | None:
     raw = read(out / "full_benchmark.csv")
     if raw is None:
         return None
-    metrics = ["ks_complement", "alpha_precision", "beta_recall", "hif_score"]
+    metrics = [
+        "ks_complement",
+        "association_similarity",
+        "alpha_precision",
+        "beta_recall",
+        "hif_score",
+    ]
     s = seed_summary(raw, ["dataset", "generator"], metrics, decimals=6)
     real = read(out / "real_data_reference_raw.csv")
     if real is not None:
@@ -289,11 +295,12 @@ def table_architecture(out: Path) -> str | None:
         "Dataset",
         "Generator",
         "KS",
+        stack("Assoc.", "similarity"),
         r"$\alpha$-precision",
         r"$\beta$-recall",
         stack("HIF", "pass rate"),
     ]
-    return tabular(header, rows, "llcccc", breaks)
+    return tabular(header, rows, "llccccc", breaks)
 
 
 def table_layers(out: Path) -> str | None:
@@ -326,12 +333,28 @@ def table_layers(out: Path) -> str | None:
     )
 
 
+MIN_SATISFYING = 10  # as script 26: a rate or ROC-AUC needs ten rows per class
+
+
+def few_satisfying_left_out(raw: pd.DataFrame) -> pd.DataFrame:
+    """Blank the flag rate on satisfying rows and the ROC-AUC of seeds with
+    fewer than ``MIN_SATISFYING`` identity-satisfying rows (script 09)."""
+    n_satisfying = (raw["n_rows"] * (1 - raw["violation_rate"])).round()
+    few = n_satisfying < MIN_SATISFYING
+    return raw.assign(
+        flag_rate_satisfying=raw["flag_rate_satisfying"].mask(few),
+        roc_auc=raw["roc_auc"].mask(few),
+    )
+
+
 def table_identity(
     out: Path, methods: list[str] | None = None, datasets: list[str] | None = None
 ) -> str | None:
     """Identity-violating synthetic rows each method flags (script 09); one
     block per dataset and generator, headed by the share of violating rows.
-    Spearman: correlation of the score with the size of the violation."""
+    Spearman: correlation of the score with the size of the violation.  The
+    flag rate on satisfying rows and the ROC-AUC use only seeds with at least
+    ten satisfying rows."""
     raw = read(out / "identity_verification_raw.csv")
     if raw is None:
         return None
@@ -341,6 +364,7 @@ def table_identity(
         raw = raw[raw["dataset"].isin(datasets)]
     if raw.empty:
         return None
+    raw = few_satisfying_left_out(raw)
     metrics = [
         "violation_rate",
         "recall_violating",
@@ -1219,12 +1243,17 @@ def _identity_detail(out: Path) -> pd.DataFrame | None:
 def table_identity_size(out: Path) -> str | None:
     """HIF recall on identity-violating rows by the size of the violation
     (largest relative error) and the share of caught rows whose blamed column
-    belongs to a violated identity (script 26); "--" where a seed has fewer
-    than ten such rows."""
+    belongs to a violated identity (script 26), with the share a column drawn
+    at random would reach; "--" where every seed has fewer than ten such
+    rows."""
     s = _identity_detail(out)
     if s is None:
         return None
     size = [f"recall_size{k}" for k in range(4)]
+
+    def chance(r: pd.Series) -> str:
+        value = r.get("attribution_chance_mean", np.nan)
+        return "--" if pd.isna(value) else f"{value:.2f}"
 
     def make_row(r: pd.Series, first: bool) -> list[str]:
         return [
@@ -1233,6 +1262,7 @@ def table_identity_size(out: Path) -> str | None:
             *(cell(r, m) for m in size),
             cell(r, "recall"),
             cell(r, "attribution"),
+            chance(r),
         ]
 
     rows, breaks = grouped_rows(s, "dataset", make_row)
@@ -1244,10 +1274,15 @@ def table_identity_size(out: Path) -> str | None:
         "$0.1$--$1$",
         "$>1$",
         "All",
-        stack("Blamed column", "in identity"),
+        "HIF",
+        "Chance",
     ]
-    spans = [("", 2), ("Recall by largest relative error", 5), ("", 1)]
-    return tabular(header, rows, "ll" + "c" * 6, breaks, spans)
+    spans = [
+        ("", 2),
+        ("Recall by largest relative error", 5),
+        ("Blamed column", 2),
+    ]
+    return tabular(header, rows, "ll" + "c" * 7, breaks, spans)
 
 
 def table_pairing(out: Path) -> str | None:
@@ -1455,6 +1490,38 @@ def table_detection_paired(out: Path, metric: str = "roc_auc") -> str | None:
     return tabular(header, rows, "lll" + "c" * len(PAIRED_BASELINES), breaks, spans)
 
 
+def table_identity_paired(out: Path) -> str | None:
+    """HIF minus each learned baseline in recall on the identity-violating
+    synthetic records, paired by seed, with 95% t-intervals (script 28)."""
+    s = read(out / "identity_paired_differences.csv")
+    if s is None:
+        return None
+    s = s[s["metric"] == "recall"]
+    s = ordered(ordered(s, "generator", GENERATORS), "dataset", DATASETS)
+    rows, breaks = [], []
+    for dataset, d in s.groupby("dataset", sort=False):
+        breaks.append(len(rows))
+        for k, (generator, g) in enumerate(d.groupby("generator", sort=False)):
+            cells = []
+            for b in PAIRED_BASELINES:
+                hit = g[g["baseline"] == b]
+                cells.append(
+                    fmt_delta(*hit.iloc[0][["mean", "ci_low", "ci_high"]])
+                    if len(hit)
+                    else "--"
+                )
+            rows.append(
+                [
+                    label(DATASETS, dataset) if k == 0 else "",
+                    label(GENERATORS, generator),
+                    *cells,
+                ]
+            )
+    header = ["Dataset", "Generator", *PAIRED_BASELINES.values()]
+    spans = [("", 2), ("HIF $-$ baseline, recall", len(PAIRED_BASELINES))]
+    return tabular(header, rows, "ll" + "c" * len(PAIRED_BASELINES), breaks, spans)
+
+
 def table_calibration_conditional(out: Path) -> str | None:
     """Calibration size n, k = floor(alpha (n+1)), the attainable rate
     k/(n+1), the 95% range of the false-rejection probability of a single
@@ -1600,6 +1667,7 @@ TABLES: dict[str, Callable[[Path], str | None]] = {
     "calibration_conditional": table_calibration_conditional,
     "sample_complexity": table_sample_complexity,
     "identity_size": table_identity_size,
+    "identity_paired": table_identity_paired,
     "pairing": table_pairing,
     "fidelity_correlation": table_fidelity_correlation,
 }

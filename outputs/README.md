@@ -28,7 +28,7 @@ not tracked.
 | 25 aggregators across the number of attributes | `aggregator_dimensionality_<dataset>_raw.csv`, `_summary.csv`, `_frr.csv` |
 | 26 per-row detail of HIF on identity-violating rows | `identity_violation_detail_raw.csv.gz`, `identity_violation_detail_summary.csv` |
 | 27 fidelity vs. HIF pass rate (rank correlation) | `fidelity_integrity_correlation.csv` |
-| 28 paired detection differences, HIF minus each learned baseline | `detection_paired_differences.csv` |
+| 28 paired differences, HIF minus each learned baseline, on planted errors (detection and attribution) and on identity violations | `detection_paired_differences.csv`, `identity_paired_differences.csv` |
 | 29 false-rejection rate of a single audit (calibration-conditional) | `calibration_conditional.csv` |
 
 The archived `identity_violation_detail_*` files were produced on a CPU-only

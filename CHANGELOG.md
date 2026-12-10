@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.14 (2026-12-10)
+
+### Analyses
+- `scripts/26_identity_violation_detail.py`: the attribution a column drawn
+  at random would reach (`attribution_chance`, `pairing_attribution_chance`)
+  and the size of the violations (`error_below_1pct`, `error_below_5pct`,
+  `error_median`); existing columns unchanged.
+- `scripts/28_detection_paired_differences.py`: paired differences in
+  attribution on planted errors (`attribution_accuracy`, `attributed_share`)
+  and, in `identity_paired_differences.csv`, in recall and ROC-AUC on
+  identity-violating synthetic records; existing rows unchanged.
+- `scripts/make_tables.py`: association similarity in `architecture`; the
+  chance level in `identity_size`; new table `identity_paired`; in the
+  identity tables, the flag rate on satisfying rows and the ROC-AUC use only
+  seeds with at least ten identity-satisfying rows.
+
 ## 2.0.13 (2026-12-10)
 
 ### Analyses
