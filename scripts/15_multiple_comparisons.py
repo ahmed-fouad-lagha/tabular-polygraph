@@ -47,9 +47,9 @@ def paired_statistics(full: np.ndarray, hif: np.ndarray) -> dict:
         }
 
     diffs = hif_v - full_v
-    t_stat, p_t = stats.ttest_rel(full_v, hif_v)
+    t_stat, p_t = stats.ttest_rel(hif_v, full_v)
     try:
-        _, p_w = stats.wilcoxon(full_v, hif_v)
+        _, p_w = stats.wilcoxon(hif_v, full_v)
     except ValueError:
         p_w = np.nan
     ci_low, ci_high = stats.t.interval(

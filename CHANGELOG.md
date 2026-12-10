@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.0.11 (2026-12-10)
+
+### Statistics
+- `scripts/15_multiple_comparisons.py` now runs the paired $t$-test and the
+  Wilcoxon test as HIF-filtered minus unfiltered, the same direction as the
+  reported difference and effect size. Only the sign of the $t$ statistic in
+  `outputs/multiple_comparisons.csv` changes; $p$-values, intervals and
+  effect sizes are unchanged.
+- `scripts/make_tables.py` formats signed $t$ statistics and effect sizes
+  with a typographic minus sign.
+
+### Packaging
+- Package version aligned with the release tag.
+
 ## 2.0.10 (2026-12-06)
 
 ### Repository distribution
